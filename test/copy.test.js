@@ -188,3 +188,23 @@ test('v0.20.71: a master LIMIT IOC reduce (self-match protected) is copied as a 
   const gtc = C.planFollower({ action: 'reduce', body: { ...ioc, timeInForce: 'GTC' }, mBefore, fPos, mode: '1:1', step, tick, fLev: 10 });
   assert.notEqual(gtc.order && gtc.order.body.orderType, 'market', 'a resting limit reduce is still copied as pending');
 });
+
+test('v0.20.75: a master MAKER (post-only LIMIT, ALO) is copied post-only too', () => {
+  const body = { orderType: 'limit', side: 'long', symbol: 'BTC-PERP', quantity: '0.0002', leverage: '20', price: '90000', timeInForce: 'ALO', takeProfits: [], stopLosses: [] };
+  const a = C.planFollower({ action: 'open', body, mode: '1:1', step: 0.0001, tick: 1 });
+  assert.equal(a.order.path, '/v3/positions/open');
+  assert.equal(a.order.body.timeInForce, 'ALO');
+  assert.equal(a.order.body.price, '90000');
+  assert.ok(a.pending);
+});
+
+test('v0.20.76: a master CLOSE LAG (post-only reduce LIMIT) is copied as a pending reduce, post-only, in proportion', () => {
+  const body = { positionId: 'PM', orderType: 'limit', leverage: '50', quantity: '2', timeInForce: 'ALO', reduceOnly: true, symbol: 'NDX-USD-PERP', price: '20010.50' };
+  const a = C.planFollower({ action: 'reduce', body, mBefore: mPos, fPos, mode: '1:1', step, tick });
+  assert.equal(a.order.path, '/v3/positions/reduce');
+  assert.equal(a.order.body.timeInForce, 'ALO');
+  assert.equal(a.order.body.price, '20010.50');
+  assert.equal(+a.order.body.quantity, 1);
+  assert.equal(a.order.body.positionId, 'PF');
+  assert.ok(a.pending);
+});

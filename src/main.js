@@ -88,6 +88,13 @@ const { limitsOf } = require('./domain/account');
   log.info(`VestTool v${version} started (${document.readyState})`);
   session.start();
   feed.start((why) => sync.full(why));
+  // a MAKER (post-only) that would have filled at once is refused by Vest after accepting it: said in the header, never retried
+  feed.setOnReject((d) => {
+    const acc = S.accounts[d.account_id];
+    panel.say(`${d.notice ? 'Vest: ' + d.notice : 'REJECTED by Vest'}${acc ? ' (' + acc.label + ')' : ''}${d.notice ? '' : ': nothing filled'}`, 'err'); // short: the header has little room; code in the log
+  });
+  entry.setSay((t, lv) => panel.say(t, lv)); // v0.20.77: post-only dropped by Vest right after accepting it
+  session.setOnWarn((t) => panel.say(t, 'err')); // v0.20.77: account token about to expire, renewal still failing
   sync.start();
 
   let checked = false;
@@ -263,11 +270,19 @@ on that market are closed. Real money on every account. It switches off at every
       const num = (/^(\S{1,3})\s/.exec(lb) || [])[1] || String((S.accounts[id].order ?? 0) + 1); // "3 7fe467" -> 3, "A 7fe467" -> A
       const act = store.activityOf(id);
       const sy = copier.syncOf(id, symbol);
-      return { id, label: lb, num, mult: copier.multOf(id), act: act.lvl, actTip: act.tip, sync: sy, master: id === cs.master, qty: p ? p.qty : 0, side: p ? p.side : null, ...Object.fromEntries(KEYS.map((k) => [k, cv[k]])) };
+      return { id, label: lb, num, mult: copier.multOf(id), act: act.lvl, actTip: act.tip, sync: sy, master: id === cs.master, qty: p ? p.qty : 0, side: p ? p.side : null, entry: p ? p.openPrice : NaN, ...Object.fromEntries(KEYS.map((k) => [k, cv[k]])) };
     });
     // one account without data makes the total unknown, as in the panel
     const copyTot = Object.fromEntries(KEYS.map((k) => [k, copyRows.reduce((t, r) => t + r[k], 0)]));
     copyTot.qty = copyRows.reduce((t, r) => t + r.qty, 0);
+    // average entry of all the copier accounts (weighted by size), only when they are all on the same side
+    {
+      const open = copyRows.filter((r) => r.qty > 0 && Number.isFinite(r.entry));
+      const same = open.length && open.every((r) => r.side === open[0].side);
+      const q = open.reduce((t, r) => t + r.qty, 0);
+      copyTot.entry = same && q > 0 ? open.reduce((t, r) => t + r.entry * r.qty, 0) / q : NaN;
+      copyTot.side = same ? open[0].side : null;
+    }
     return {
       found,
       eqBar,
@@ -294,7 +309,7 @@ on that market are closed. Real money on every account. It switches off at every
       })(),
       selected: S.selected,
       copy: cs.followers.length && copyRows.length ? { armed: cs.armed, dry: cs.dry, rows: copyRows, tot: copyTot } : null,
-      market: { symbol, label: m.label, tick: m.tick, step: m.step, fee: m.takerFee, priceDec: m.priceDec, mark: (S.marks[symbol] || {}).px },
+      market: { symbol, label: m.label, tick: m.tick, step: m.step, fee: m.takerFee, makerFee: m.makerFee, priceDec: m.priceDec, mark: (S.marks[symbol] || {}).px },
       pos,
       lev: size.lev,
       size,
@@ -306,6 +321,11 @@ on that market are closed. Real money on every account. It switches off at every
       gdHide: gLive && pos ? { tp: !!ui.gdTpOn, sl: !!ui.gdSlOn } : null, // ACTIVE: the grid labels stand for the legs on Vest
       gdFar: gBase ? { ref: gBase.tpRef, tpRef: gBase.tpRef, slRef: gBase.slRef, side: gBase.side, tp: !!ui.gdTpOn, sl: !!ui.gdSlOn } : null,
       pct: +ui.sizePct || 0,
+      mkTicks: ui.mkTicks,
+      lagTicks: ui.lagTicks,
+      lagTtl: ui.lagTtl,
+      lagMkt: !!ui.lagMkt,
+      mkTtl: ui.mkTtl,
       pendings,
       phLegs: (((st && st.placeholders) || []).find((p) => p.symbol === symbol) || {}).triggers || null, // legs Vest keeps on the pending LIMIT
       ordersOn: orders.enabled(),
@@ -868,6 +888,13 @@ ${u.brOn && en && !pos ? 'Bracket ON: its SL / TP go on the first LIMIT, then th
     closePct: () => Promise.resolve().then(() => entry.closePct({ accountId: S.selected, symbol: chartMarket(), pct: +panel.ui().closePct || 0 })),
     setClosePct: (v) => panel.setUi('closePct', v),
     // X on the position label: 100% at market, pending orders left in place
+    // CLOSE LAG (v0.20.76): post-only reduce LIMIT `lagTicks` from the price; after lagTtl s cancel, then market if lagMkt
+    closeLag: () =>
+      Promise.resolve().then(() => {
+        const ui = panel.ui();
+        if (!orders.enabled()) throw new Error('Orders are off: switch ORDERS on (Trade commands)');
+        return entry.closeLag({ accountId: S.selected, symbol: chartMarket(), ticks: Math.max(0, Math.floor(+ui.lagTicks)), ttl: Math.max(0, +ui.lagTtl || 0), market: !!ui.lagMkt, last: require('./chart/bars').lastPrice() });
+      }),
     closeAll: () => Promise.resolve().then(() => entry.reduceAll({ accountId: S.selected, symbol: chartMarket() })), // reduce, not /close: the LIMIT orders stay
     breakeven: () =>
       Promise.resolve().then(() => {
@@ -965,6 +992,13 @@ ${u.brOn && en && !pos ? 'Bracket ON: its SL / TP go on the first LIMIT, then th
     say: (text, kind) => panel.say(text, kind),
     head: (d) => panel.headPos(d),
     swing: (t) => panel.swingNote(t),
+    // MAKER LONG / SHORT (v0.20.75): post-only LIMIT a set number of ticks from the price, cancelled after N s if set
+    maker: (side) =>
+      Promise.resolve().then(() => {
+        const ui = panel.ui();
+        if (!orders.enabled()) throw new Error('Orders are off: switch ORDERS on (Trade commands)');
+        return entry.makerEntry({ accountId: S.selected, symbol: chartMarket(), side, pct: +ui.sizePct || 0, cap: +ui.capPct || 0, ticks: Math.max(0, Math.floor(+ui.mkTicks)), ttl: Math.max(0, +ui.mkTtl || 0), last: require('./chart/bars').lastPrice() });
+      }),
     market: (side) => Promise.resolve().then(() => entry.marketOpen({ accountId: S.selected, symbol: chartMarket(), side, pct: +panel.ui().sizePct || 0, cap: +panel.ui().capPct || 0 })),
     // cancel limits / cancel local stops / cancel both. Cancellations only: allowed with Orders OFF
     cancelOrders: (kind) =>
@@ -1171,7 +1205,7 @@ ${u.brOn && en && !pos ? 'Bracket ON: its SL / TP go on the first LIMIT, then th
     const L = limitsOf(S.accounts[id], store.values(id) || {}, manLim());
     const r = [L.dayLeft, L.maxLeft].filter(Number.isFinite);
     return r.length ? Math.min(...r) : NaN;
-  });
+  }, (id) => limitsOf(S.accounts[id], store.values(id) || {}, manLim()).maxLeft);
   stops.setOco(() => !!panel.ui().ocoOn);
   entry.setBracket(() => {
     const u = panel.ui();

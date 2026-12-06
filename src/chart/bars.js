@@ -271,6 +271,7 @@ function refresh(chart, nMin) {
       const last = bars.length ? bars[bars.length - 1].t : NaN;
       if (Number.isFinite(prev) && last > prev) noteNewBar(last, Date.now()); // a new candle: clock sample
       R.bars = bars;
+      R.gotAt = Date.now();
       R.err = '';
     },
     (e) => fail(e && e.message ? e.message : String(e)),
@@ -325,4 +326,14 @@ function view(chart, k, mark, atr) {
   };
 }
 
-module.exports = { lastClosed, atrClosed, resSec, nextClose, fmtLeft, parseExport, swings, tfLabel, aggregate, trueRanges, atrMtf, clockOffset, serverNow, view };
+/**
+ * Last traded price of the active chart (close of the current candle), at most 5 s old; NaN otherwise.
+ * v0.20.77 (Gerry's log 2026-12-06): MAKER / CLOSE LAG measured the distance from Vest's markPrice only, which can sit
+ * several ticks away from the trades: a "1 tick above" SELL was already below the market. The safe side of the two is used.
+ */
+function lastPrice() {
+  const b = R.bars && R.bars[R.bars.length - 1];
+  return b && b.c > 0 && Date.now() - (R.gotAt || 0) < 5000 ? b.c : NaN;
+}
+
+module.exports = { lastPrice, lastClosed, atrClosed, resSec, nextClose, fmtLeft, parseExport, swings, tfLabel, aggregate, trueRanges, atrMtf, clockOffset, serverNow, view };

@@ -65,6 +65,11 @@
     }
     // entries: open (market = new position, limit = pending order), append, reduce
     if (p === '/v3/positions/open') {
+      // post-only (ALO) that would fill at once: accepted, then REJECTED as a taker (simulated: real Vest's code / text NOT known)
+      if (b.orderType === 'limit' && String(b.timeInForce).toUpperCase() === 'ALO' && (b.side === 'long' ? +b.price >= mark : +b.price <= mark)) {
+        setTimeout(() => window.__ws.push({ channel: 'command_events', data: { account_id: acc, status: 'REJECTED', order_id: 'X' + legN++, error_code: 'POST_ONLY', event_type: 'OPEN' } }), 100);
+        return [200, { orderId: 'X' }];
+      }
       // as Vest: with a position (even a placeholder) on the market, a second open is accepted and then REJECTED (10006)
       if (positions[acc].some((x) => x.symbol === b.symbol)) {
         setTimeout(() => window.__ws.push({ channel: 'command_events', data: { account_id: acc, status: 'REJECTED', order_id: 'X' + legN++, error_code: 10006, event_type: 'OPEN' } }), 100);
@@ -82,6 +87,16 @@
     const pos = (positions[acc] || []).find((x) => x.positionId === b.positionId);
     if (!pos) return [400, { message: 'posizione inesistente' }];
     if (p === '/v3/positions/append') {
+      if (b.orderType === 'limit' && String(b.timeInForce).toUpperCase() === 'ALO' && (b.isBuy ? +b.price >= mark : +b.price <= mark)) {
+        setTimeout(() => window.__ws.push({ channel: 'command_events', data: { account_id: acc, status: 'REJECTED', order_id: 'X' + legN++, error_code: 'POST_ONLY', event_type: 'APPEND' } }), 100);
+        return [200, { orderId: 'X' }];
+      }
+      // ?mrej: as seen on Vest (v0.20.79, code 10004): a LIMIT added while another LIMIT of the account is pending is accepted, then REJECTED
+      if (b.orderType === 'limit' && /[?&]mrej/.test(location.search) && openOrders[acc].some((o) => !o.reduceOnly)) {
+        const oid = 'O' + legN++;
+        setTimeout(() => window.__ws.push({ channel: 'command_events', data: { account_id: acc, status: 'REJECTED', order_id: oid, error_code: 10004, event_type: 'COMMAND_REJECTED' } }), 5);
+        return [200, { orderId: oid }];
+      }
       if (b.orderType === 'limit') { openOrders[acc].push({ orderId: 'O' + legN++, symbol: b.symbol, orderType: 'limit', side: pos.side, price: b.price, quantity: b.quantity, positionId: pos.positionId, collateral: '10' }); return [200, {}]; }
       const q0 = +pos.quantity, q1 = +b.quantity;
       pos.openPrice = String(((+pos.openPrice * q0) + mark * q1) / (q0 + q1));
@@ -89,6 +104,16 @@
       return [200, {}];
     }
     if (p === '/v3/positions/reduce') {
+      // post-only (ALO) reduce, CLOSE LAG v0.20.76: rests as a reduce-only order; at or through the mark: REJECTED (simulated)
+      if (b.orderType === 'limit' && String(b.timeInForce).toUpperCase() === 'ALO') {
+        const ex = pos.side === 'long' ? 'short' : 'long';
+        if (ex === 'short' ? +b.price <= mark : +b.price >= mark) {
+          setTimeout(() => window.__ws.push({ channel: 'command_events', data: { account_id: acc, status: 'REJECTED', order_id: 'X' + legN++, error_code: 'POST_ONLY', event_type: 'REDUCE' } }), 100);
+          return [200, { orderId: 'X' }];
+        }
+        openOrders[acc].push({ orderId: 'R' + legN++, symbol: pos.symbol, orderType: 'limit', side: ex, price: b.price, quantity: b.quantity, positionId: pos.positionId, reduceOnly: true, collateral: '0' });
+        return [200, { orderId: 'R' + (legN - 1) }];
+      }
       // ?ioc50: a LIMIT IOC reduce fills only half (size check of the copier, v0.20.71)
       const q = b.orderType === 'limit' && /[?&]ioc50/.test(location.search) ? +(+b.quantity / 2).toFixed(4) : +b.quantity;
       pos.quantity = String(+(+pos.quantity - q).toFixed(4)); return [200, {}];

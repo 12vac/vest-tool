@@ -862,3 +862,60 @@ button[disabled] { opacity: .45; cursor: default; }
 .gdb .gdsec.tp { --gs-bg: rgba(34, 197, 94, .07); --gs-bo: rgba(34, 197, 94, .35); --gs-hd: rgba(34, 197, 94, .28); }
 .gdb .gdsec.sl { --gs-bg: rgba(239, 68, 68, .07); --gs-bo: rgba(239, 68, 68, .35); --gs-hd: rgba(239, 68, 68, .28); }
 .gdb .gdsec > .gdh label { white-space: nowrap; }
+/* COPY: Entry column (average open price of each account's position on the chart's market), v0.20.72 */
+.card4 col.ce { width: auto; }
+.card4 td.e { color: #cfd5df; }
+.root.col .card4 col.c0 { width: 27%; } .root.col .card4 col.c1 { width: 11%; } .root.col .card4 col.ce { width: 17%; }
+.root.col .card4 col.c2, .root.col .card4 col.c3, .root.col .card4 col.c4 { width: 15%; }
+.root.col .card4 table { font-size: clamp(8px, 2.8cqi, 12.5px); }
+/* v0.20.73 (Gerry 2026-12-03): CANCEL menu replaced by three buttons over LIMIT / STOP: ✕ LIMIT (pending limits), ✕ STOP (local
+   stops), ✕ ALL (all orders) */
+.card2 button.cx3 { width: 31px; font-size: 8.5px; padding: 0; }
+.card2 button.cxl { left: 6.2px; } .card2 button.cxs { left: 39.3px; } .card2 button.cxa { left: 72.4px; }
+.card2 button.cx3:not([disabled]) { color: #ffb3ad; border-color: #7a3436; background: #2a1416; }
+.card2 button.cx3:hover:not([disabled]) { background: #3a1c1e; border-color: #a33; }
+.card2 button.cx3[disabled] { opacity: .45; }
+.root.root.col.col .cmd .card2 > button.cx3 { grid-row: 4; grid-column: 1 / 18; width: calc((100% - 16px) / 3) !important; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.root.root.col.col .cmd .card2 > button.cxl { justify-self: start; }
+.root.root.col.col .cmd .card2 > button.cxs { justify-self: center; }
+.root.root.col.col .cmd .card2 > button.cxa { justify-self: end; }
+/* v0.20.75 MAKER row under LIMIT STOP | LONG SHORT: distance in ticks + auto-cancel seconds | LONG MAKER  SHORT MAKER */
+.card2 .mkbox { position: absolute; left: 6.2px; top: 86px; display: flex; align-items: center; gap: 3px; font: 700 9px/1 system-ui, sans-serif; color: #8b93a3; }
+.card2 .mkbox input { width: 26px; height: 18px; box-sizing: border-box; padding: 0 3px; background: #000; color: #fff; border: 1px solid #3b4456; border-radius: 3px; font: 600 11px/1 system-ui, sans-serif; text-align: center; }
+.card2 button.mkl, .card2 button.mks { position: absolute; top: 86px; height: 20px; font-size: 9px; font-weight: 800; }
+.card2 button.mkl { right: 70px; width: 60px; } .card2 button.mks { right: 6.6px; width: 60px; }
+.card2 button.mkl { color: #3ecf8e; background: #0c2a1d; border: 1px dashed #3ecf8e; }
+.card2 button.mks { color: #ff8a80; background: #2e1012; border: 1px dashed #ff6b61; }
+.card2 button.mkl[disabled], .card2 button.mks[disabled] { opacity: .4; }
+.root.root.col.col .cmd .card2 > .mkbox { position: static; grid-row: 6; grid-column: 1 / 18; align-self: center; font-size: 10px; gap: 3px; white-space: nowrap; overflow: hidden; }
+/* v0.20.77 (Gerry: "dai più spazio a tutte le caselle, almeno le migliaia nei tick"): same label width and field widths in
+   the MAKER and LAG rows, so the tick / s fields line up one under the other */
+.root.root.col.col .cmd .card2 > .mkbox > span:first-child, .root.col .cmdx > .lagbox > span:first-child { flex: 0 0 48px; overflow: hidden; }
+.root.root.col.col .cmd .card2 > .mkbox input, .root.col .cmdx > .lagbox input[inputmode] { flex: 0 0 auto; height: 22px; font-size: 12px; }
+.root.root.col.col .cmd .card2 > .mkbox input[data-el="mkIn"], .root.col .cmdx > .lagbox input[data-el="lagIn"] { width: 46px; }
+.root.root.col.col .cmd .card2 > .mkbox input[data-el="mkTtlIn"], .root.col .cmdx > .lagbox input[data-el="lagTtlIn"] { width: 34px; }
+.root.root.col.col .cmd .card2 > button:is(.mkl, .mks) { position: static; grid-row: 6; grid-column: 20 / 37; width: calc(50% - 4px) !important; height: 24px !important; font-size: 11px; }
+.root.root.col.col .cmd .card2 > button.mkl { justify-self: start; } .root.root.col.col .cmd .card2 > button.mks { justify-self: end; }
+.root.root.col.col .cmd .card2::before { grid-row: 4 / 7; }
+/* v0.20.76 CLOSE LAG row under the closing row: LAG [n] tick [s] s [x] then MKT | CLOSE LAG (under CLOSE) */
+.card3 .lagbox, .card3 button.lag, .card3 .lagmkt { display: none; }
+.root.col .cmdx > .lagbox { display: flex; grid-row: 2; grid-column: 1 / 17; align-items: center; gap: 3px; overflow: hidden; white-space: nowrap; font: 700 10px/1 system-ui, sans-serif; color: #8b93a3; }
+.root.col .cmdx > .lagbox input[inputmode] { box-sizing: border-box; padding: 0 3px; background: #000; color: #fff; border: 1px solid #3b4456; border-radius: 3px; font: 600 12px/1 system-ui, sans-serif; text-align: center; }
+/* CLOSE LAG exactly under CLOSE (Gerry: shorter, text centred); "→ MARKET" fallback switch on its right */
+.root.root.col.col .cmdx > button.close.lag { display: flex; align-items: center; justify-content: center; text-align: center; grid-row: 2; grid-column: 17 / span 8; height: 26px !important; font-size: 11.5px; border-style: dashed; }
+.root.col .cmdx > .lagmkt { display: flex; grid-row: 2; grid-column: 25 / 37; align-items: center; gap: 3px; white-space: nowrap; cursor: pointer; font: 700 10px/1 system-ui, sans-serif; color: #8b93a3; }
+.root.col .cmdx > .lagmkt input { margin: 0; }
+/* Virtual trades (v0.20.78): side, size, add; list of the trades of this market with their P&L at the current price */
+.csec[data-sec="vt"] .tbb { grid-template-columns: 1fr 1fr 1.3fr; }
+.root.col .csec[data-sec="vt"] button.vtadd { height: 30px; font: 800 11.5px/1 system-ui, -apple-system, "Segoe UI", sans-serif; color: #e879f9; background: #1d0f22; border: 1px dashed #e879f9; border-radius: 4px; cursor: pointer; }
+.vtl { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+.vtr { display: grid; grid-template-columns: 44px 1fr 64px 1fr 1fr 22px; gap: 6px; align-items: center; font-size: 12.5px; color: var(--k-tx); }
+.vtr .vs { font-weight: 800; font-size: 11px; } .vtr .ve { color: var(--k-hi); font-weight: 700; }
+.vtr .vp, .vtr .vu { text-align: right; white-space: nowrap; font-weight: 700; }
+.vtr .up { color: #4ade80; } .vtr .down { color: #f87171; }
+.tbb .vtr input.vq { height: 24px; padding: 0 4px; text-align: right; }
+.root.col .vtr button.vx { height: 22px; width: 22px; padding: 0; background: transparent; color: #8b93a3; border: 1px solid #3b4456; border-radius: 4px; cursor: pointer; font-size: 11px; }
+.root.col .vtr button.vx:hover { color: #f87171; border-color: #f87171; }
+.vtt { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; padding-top: 6px; border-top: 1px solid var(--k-bd); font-size: 12px; color: var(--k-lb); }
+.vtt b { font-size: 13.5px; } .vtt .up { color: #4ade80; } .vtt .down { color: #f87171; } .vtt small { flex-basis: 100%; font-size: 11px; }
+.csh .sact.vtn { background: #e879f9; color: #1d0f22; }

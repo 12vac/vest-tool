@@ -78,37 +78,28 @@ async function guard(accountId, order, { retry, skip, position, auto } = {}) {
     if (pr.order) {
       const again = SM.check({ order: pr.order, accountId, accounts: accounts(), tick: (S.symbols[sym] || {}).tick, skip, position });
       if (again && !again.hits.length) {
-        const text = `SELF-MATCH: ${name} reduce sent as LIMIT IOC @ ${pr.order.body.price} instead of market, so it cannot trade against ${r.hits.map((h) => h.text).join('; ')} (nothing cancelled). What does not fill at once is cancelled by Vest`;
-        log.warn(text);
-        show({ text, kind: 'warn', button: '', run: null });
+        // v0.20.73 (Gerry 2026-12-03, "non li voglio più"): no header warning, only a line in the log
+        log.info(`SELF-MATCH: ${name} reduce sent as LIMIT IOC @ ${pr.order.body.price} instead of market (beyond ${r.hits.map((h) => h.text).join('; ')}, nothing cancelled)`);
         return { order: pr.order };
       }
     }
-    const pl = SM.exitPlan({ hits: r.hits, accountId, roles: rolesOf ? rolesOf() : null, auto });
-    if (pl.block) {
-      const text = `SELF-MATCH BLOCKED: copy ${name} NOT closed (${r.what}): it could trade against the master's resting order ${pl.block.map((h) => h.text).join('; ')}. The master's orders are never touched: close this copy by hand when that order is gone${pr.why ? ` (${pr.why})` : ''}`;
-      log.error(text);
-      show({ text, kind: 'err', button: '', run: null });
-      throw new Error(text);
-    }
-    if (pl.cancel.length) {
-      const flatten = require('./flatten'); // lazy: flatten -> orders -> selfmatch
-      for (const h of pl.cancel) {
-        try {
-          await flatten.cancelOne(h.accountId, h.orderId);
-        } catch (e) {
-          const text = `SELF-MATCH BLOCKED: exit ${r.what} of ${name} not sent: cancelling ${h.text} failed (${e.message})`;
-          log.error(text);
-          show({ text, kind: 'err', button: '', run: null });
-          throw new Error(text);
-        }
+    // v0.20.73 (Gerry 2026-12-03, "deve essere automatico"): when the LIMIT IOC is not possible (the order in the way is at or
+    // through the market, side unknown...) the orders in the way are cancelled here, whoever owns them (master included), and
+    // the exit goes out: no block, no button, no header warning. Only a failed cancel stops the exit (red, in the header).
+    const flatten = require('./flatten'); // lazy: flatten -> orders -> selfmatch
+    for (const h of r.hits) {
+      try {
+        await flatten.cancelOne(h.accountId, h.orderId);
+      } catch (e) {
+        const text = `SELF-MATCH BLOCKED: exit ${r.what} of ${name} not sent: cancelling ${h.text} failed (${e.message})`;
+        log.error(text);
+        show({ text, kind: 'err', button: '', run: null });
+        throw new Error(text);
       }
-      const text = `SELF-MATCH: exit ${r.what} of ${name}: cancelled first ${pl.cancel.map((h) => h.text).join('; ')}`;
-      log.warn(text);
-      show({ text, kind: 'warn', button: '', run: null });
-      if (!pl.ask.length) return;
     }
-    r.hits = pl.ask; // manual exit vs an account outside the copier: the button
+    log.info(`SELF-MATCH: exit ${r.what} of ${name}: cancelled first ${r.hits.map((h) => h.text).join('; ')}${pr.why ? ` (LIMIT IOC not possible: ${pr.why})` : ''}`);
+    if (shown && shown.kind === 'err' && !busy) show(null);
+    return;
   }
   if (r.hits.length && !r.leg) {
     const text = SM.textOf(r, true);

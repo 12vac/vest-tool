@@ -48,9 +48,12 @@ const HELP = {
       Drawdown left = the smaller of daily and maximum, read at every entry with the open P&L. A copy with more left opens
       the master's size (never more). Unknown or used up = that entry is not copied. Adds, reductions and partial SL / TP keep
       following the copy's own position in proportion.</li>
-      <li><b>Multiplier</b> (per copy): tick it and type the value with a dot (0.5 = half the master size, 2.0 = double, 1.25...).
+      <li><b>Multiplier</b> (per copy): tick it and type the value with a dot (0.5 = half the master size, 2.0 = double, 1.25... up to 9999).
       ON replaces 1:1 / Cap-to-fit / DD left for that account only; the size is rounded down to the market's step. Shown as x0.5 next to the
       account in Copier accounts of the column. It can be changed only with the copier stopped.</li>
+      <li><b>Max loss %</b> (per copy): when today's loss of that copy reaches this % of the total (maximum) drawdown it had left at the
+      start of the day, its new entries are no longer copied (exits, SL / TP and cancels still are). Example: 400 $ of drawdown left this
+      morning, 25 % = no new entries once the copy is down 100 $ today. Empty = no limit.</li>
       <li><b>START</b> needs Orders ON and asks for confirmation. The copier switches off at every page reload and when Orders go off.</li>
       <li>The dot next to each account: green = nothing open, red = positions or pending orders, yellow = an empty Vest placeholder,
       grey = not read yet.</li>
@@ -118,14 +121,28 @@ const HELP = {
       <b>LIMIT</b> / <b>STOP</b>: press and drag to a price, the order is sent on release.
       LIMIT below the price buys, above sells. STOP above the price buys, below sells.
       A STOP is <b>local</b>: it lives in this browser tab and sends a market order when the price touches it; reloading or closing the tab removes it.
-      <b>CANCEL</b> opens a menu: pending limits, local stops or all orders on this market (works with ORDERS off).
+      <b>✕ LIMIT</b> / <b>✕ STOP</b> / <b>✕ ALL</b>: cancel the pending limits, the local stops or all orders on this market (work with ORDERS off).
       <b>TP</b> / <b>SL</b>: press and drag to the level. <b>BE</b> moves the stop to the entry (BE+ = entry plus the profit set in Trailing &amp; breakeven).
       <b>LONG</b> / <b>SHORT</b>: market order with the chosen size; on the opposite side of an open position it reduces it (never reverses).
+      <b>LONG MAKER</b> / <b>SHORT MAKER</b>: same size, but a post-only LIMIT (maker fee, shown next to MAKER when Vest gives it) placed
+      <i>tick</i> ticks below (BUY) or above (SELL) the current price. The current price is the safer of Vest's mark price and the chart's
+      last price (BUY: the lower, SELL: the higher), because the mark can sit several ticks away from the trades. If the price has
+      already reached it, Vest refuses or drops it instead of filling it as taker: "... dropped by Vest" in the header 2 s later,
+      nothing filled, never retried at market. On fast markets (BTC: tick 0.1) use more ticks. It may not fill at all if the price runs away.
+      <i>s</i> = seconds after which what is still pending is cancelled (empty = it stays). Entries only: never against an open position.
+      <b>CLOSE LAG</b> (row under CLOSE): closes the whole position with a post-only reduce LIMIT <i>LAG</i> ticks on the favourable side
+      (long: SELL above the price, short: BUY below), maker fee. After <i>s</i> seconds what is still pending is cancelled and, with
+      <b>→ MARKET</b> ticked, the rest of the position is closed at market like CLOSE. If Vest drops the LIMIT at once (price already
+      there), this happens 2 s after sending, without waiting for <i>s</i>. Without →MKT the position may stay open. CLOSE, PARTIAL CLOSE and FLAT are always at market.
       <b>PARTIAL CLOSE</b> closes the % in its box, <b>CLOSE</b> closes everything; both leave the pending orders in place.
       <b>FLAT</b> cancels the local stops and every pending order on this market, then closes the position (works with ORDERS off).
       The word next to the title says how orders are sized: <b>MANUAL</b> (the % size), <b>RISK PLAN</b> or <b>RISK ACTIVE</b> (Risk &amp; targets ON).
       The <b>Copier accounts</b> table sits under it: master (M) and copies with their size on this market, open, today's and total P&L;
       its title says <i>ACTIVE</i> when the copier is on, <i>COPY OFF: accounts not copied</i> when it is off.</li>
+      <li><b>Virtual trades</b>: past entries typed by hand, to see what they would make now. Choose LONG / SHORT and the size,
+      <b>+ VIRTUAL TRADE</b> puts a fuchsia L / S line at the current price: drag it to the entry level. Its label and the list show the
+      points and the $ at the current price (no fees); the size can be changed in the list. More than one per market; ✕ on the
+      chart line (or in the list) removes it. Nothing is ever sent to Vest; they are kept in this browser until removed.</li>
       <li><b>Bracket (SL / TP on every new entry)</b>: SL and TP in points (sliders in steps of 5 pt) on every new entry sent from the tool.
       <i>SL / TP follow adds (DCA)</i>: with a position open, SL / TP are kept at those distances from <b>AVG ALL</b> (position + entry LIMITs
       waiting on the same side), recalculated after an add, a LIMIT filled, placed or cancelled; the SL never sits between two entries
@@ -187,7 +204,8 @@ const HELP = {
       A LIMIT is a risk when it would cross one of them (buy at or above a resting sell, sell at or below a resting buy);
       a <b>market</b> order is a risk with ANY opposite resting order, at any price.</li>
       <li><b>Red strip = blocked</b>, nothing was sent. An entry: cancel the order named in the strip, then send again. An exit (FLAT, CLOSE,
-      PARTIAL CLOSE...): the button <i>CANCEL THAT ORDER, THEN CLOSE</i> cancels those orders and repeats the exit.</li>
+      PARTIAL CLOSE...): since v0.20.73 no button and no strip: a reduce goes out as LIMIT IOC beyond those orders (nothing cancelled);
+      when that is not possible, the orders in the way are cancelled by the tool and the exit goes (said in the log).</li>
       <li><b>Automatic exits</b> (Account limits FLAT, Safe runner, the copies following the master): nobody is there to click, so the tool
       cancels the orders in the way by itself, says which in a <b>yellow</b> strip and in the log, then sends the exit. If a cancel fails,
       the exit is not sent (red strip).</li>

@@ -66,7 +66,7 @@ or extensions that change the Vest page: they hook into the same places.
 
 Out of the box the tool **cannot open positions**. It starts with **ORDERS OFF** after every page reload.
 
-- With Orders OFF, only closing and cancelling work: **FLAT**, **FLATTEN ALL**, **CLOSE**, the **CANCEL** menu.
+- With Orders OFF, only closing and cancelling work: **FLAT**, **FLATTEN ALL**, **CLOSE**, **✕ LIMIT / ✕ STOP / ✕ ALL**.
 - Click **ORDERS** in Trade commands and confirm to switch it on.
 
 ## 5. Your first trade at minimum size
@@ -125,7 +125,8 @@ All four are off until you switch them on, and **Grid and Safe runner are experi
 
 1. In **Copier**, set one account to **Master** and the others to **Copy**.
 2. Choose **1:1** (same size), **Cap-to-fit** (copies smaller than the master are scaled down to their equity) or **DD left**
-   (copies with less drawdown left than the master are scaled down in proportion). A per-copy multiplier overrides them.
+   (copies with less drawdown left than the master are scaled down in proportion). A per-copy multiplier overrides them, and
+   a per-copy max loss % stops copying to a copy that has lost that share of its drawdown today.
 3. Switch Orders on, then press **START** and confirm.
 4. Every order of the master is copied, including orders placed with Vest's own order ticket.
 

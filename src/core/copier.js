@@ -29,7 +29,7 @@ const hooks = require('./hooks');
 const { S } = store;
 const CFG_KEY = 'vt1:copy'; // roles and mode (configuration, no amounts); the armed state is NEVER saved
 
-let cfg = { roles: {}, mode: 'cap', dry: false, lim: {}, mult: {} }; // mult = { copy id: { on, x } } size multiplier per copy // dry = test mode; lim = { copy id: { loss: $ per day, pos: max positions } }
+let cfg = { roles: {}, mode: 'cap', dry: false, lim: {}, mult: {} }; // mult = { copy id: { on, x } } size multiplier per copy // dry = test mode; lim = { copy id: { lossPct: % of the drawdown left at the start of the day } }
 try {
   Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY) || '{}'));
 } catch {
@@ -69,11 +69,18 @@ function fflat(f, symbol) {
 function limitWhy(f, symbol, action) {
   if (action !== 'open' && action !== 'append') return null;
   const L = (cfg.lim || {})[f] || {};
-  const loss = +L.loss,
+  // v0.20.73 (Gerry 2026-12-03): Max loss = % of the TOTAL drawdown this copy had left at the start of today (drawdown left now
+  // + today's loss). The old value in $ (key 'loss') is no longer used.
+  const pct = +L.lossPct,
     maxPos = NaN; // Max positions removed (Gerry 2026-11-23): an old saved value no longer applies
-  if (loss > 0) {
+  if (pct > 0) {
     const day = (store.values(f) || {}).dayPnl;
-    if (Number.isFinite(day) && day <= -loss) return `daily loss limit reached (today ${day.toFixed(2)} $, limit -${loss} $): entries not copied`;
+    const left = ddLeftOf(f);
+    if (Number.isFinite(day) && Number.isFinite(left) && day < 0) {
+      const start = left - day; // drawdown left at the start of today
+      const cap = (start * pct) / 100;
+      if (-day >= cap) return `max loss reached (today ${day.toFixed(2)} $ = ${((-day / start) * 100).toFixed(1)} % of the ${start.toFixed(2)} $ of drawdown left this morning, limit ${pct} %): entries not copied`;
+    }
   }
   if (maxPos > 0) {
     const ps = ((S.state[f] || {}).positions || []).filter((p) => p.qty > 0);
@@ -152,8 +159,10 @@ const MODE_NAME = { '1:1': '1:1 (same size)', cap: 'Cap-to-fit (in proportion to
 const modeShort = (m) => (m === '1:1' ? '1:1' : m === 'dd' ? 'DD left' : 'Cap-to-fit');
 // $ left before an account fails (smaller of daily and max drawdown left), set by main.js
 let roomOf = () => NaN;
-function setRoom(fn) {
+let ddLeftOf = () => NaN; // total (max) drawdown left in $, for Max loss %
+function setRoom(fn, ddFn) {
   roomOf = fn;
+  if (ddFn) ddLeftOf = ddFn;
 }
 function setMode(mode) {
   if (st.armed) throw new Error('stop the copier before changing the sizing');
@@ -181,7 +190,7 @@ function setMult(id, patch) {
   if ('on' in patch) r.on = !!patch.on;
   if ('x' in patch) {
     const n = parseFloat(String(patch.x).replace(',', '.'));
-    r.x = n > 0 && n <= 100 ? Math.round(n * 1000) / 1000 : NaN;
+    r.x = n > 0 && n <= 9999 ? Math.round(n * 1000) / 1000 : NaN; // up to the thousands (Gerry 2026-12-03)
     if (!(r.x > 0)) r.on = false;
   }
   if (r.on && !(r.x > 0)) throw new Error('type the multiplier first (e.g. 0.5 or 2.0)');
@@ -193,6 +202,8 @@ function setLimit(id, k, v) {
   cfg.lim = cfg.lim || {};
   const n = parseFloat(String(v).replace(',', '.'));
   const L = { ...(cfg.lim[id] || {}) };
+  delete L.loss; // v0.20.73: the old Max loss in $ is replaced by lossPct
+  if (k === 'lossPct' && n > 100) throw new Error('Max loss is a % of the drawdown left: 0.1 to 100');
   if (n > 0) L[k] = k === 'pos' ? Math.floor(n) : n;
   else delete L[k];
   if (Object.keys(L).length) cfg.lim[id] = L;
@@ -670,6 +681,7 @@ orders.setAccountGuard((id) => (st.armed && id !== st.master ? `Copier ON: entri
 orders.onSent((x) => mirror({ ...x, via: 'tool' }).catch((e) => log.error('Copy: ' + e.message)), snapshot);
 
 module.exports = {
+  _limitWhy: limitWhy, // tests only
   start,
   stop,
   cannotStart,

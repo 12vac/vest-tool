@@ -47,7 +47,7 @@ const CLICK_PX = 3;
 const GRAB_HALF = 4; // SL/TP/LIMIT/STOP lines can be grabbed: invisible band of 2*4+1 px around the line
 const PRESETS = [1, 2, 4, 8, 5, 16]; // defaults of the 6 % buttons; changed from the panel (presets), ascending on the card
 const FRACS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]; // fixed top row: fractions of 1%
-const COLORS = { gdavg: '#e5e7eb', gdenE: '#3b82f6', gdtpE: '#22c55e', gdslE: '#ef4444', gden: '#7dd3fc', gdtp: '#a3e635', gdsl: '#fb7185', usr: '#f97316', avg: '#5ad1e6', avg1: '#5ad1e6', ko: '#c58cff', dd50: '#f472b6', mfp: '#ff9f43', avgn: '#5ad1e6', long: '#3ecf8e', short: '#ff6b61', tp: '#3ecf8e', sl: '#ff6b61', lm: '#7fb2ff', st: '#e8b84a' };
+const COLORS = { vt: '#e879f9', gdavg: '#e5e7eb', gdenE: '#3b82f6', gdtpE: '#22c55e', gdslE: '#ef4444', gden: '#7dd3fc', gdtp: '#a3e635', gdsl: '#fb7185', usr: '#f97316', avg: '#5ad1e6', avg1: '#5ad1e6', ko: '#c58cff', dd50: '#f472b6', mfp: '#ff9f43', avgn: '#5ad1e6', long: '#3ecf8e', short: '#ff6b61', tp: '#3ecf8e', sl: '#ff6b61', lm: '#7fb2ff', st: '#e8b84a' };
 // names shown for the order kinds (labels, messages)
 const NAME = { tp: 'TP', sl: 'SL', lm: 'LIMIT', st: 'STOP' };
 // line style per kind (colour, dash, width): from the panel (m.lineStyles), otherwise the defaults
@@ -105,22 +105,25 @@ function mount(opts) {
       <span class="sz" data-el="sz"></span>
       <button class="lm" data-a="lm">LIMIT</button>
       <button class="st" data-a="st">STOP</button>
-      <button class="cx cxb" data-a="cxmenu">CANCEL ▾</button>
-      <div class="cxm" data-el="cxm" style="display:none">
-        <button data-cx="lm" data-el="cxLm">Pending limits</button>
-        <button data-cx="st" data-el="cxSt">Local stops</button>
-        <button data-cx="all" data-el="cxAll">All orders</button>
-      </div>
+      <button class="cx cx3 cxl" data-cx="lm" data-el="cxLm">✕ LIMIT</button>
+      <button class="cx cx3 cxs" data-cx="st" data-el="cxSt">✕ STOP</button>
+      <button class="cx cx3 cxa" data-cx="all" data-el="cxAll">✕ ALL</button>
       <button class="tp" data-a="tp">TP</button>
       <button class="sl" data-a="sl">SL</button>
       <button class="be" data-a="be">BE</button>
       <button class="long" data-a="long">LONG</button>
       <button class="short" data-a="short">SHORT</button>
+      <label class="mkbox"><span data-el="mkFee">MAKER</span><input data-el="mkIn" inputmode="numeric" autocomplete="off"><span>tick</span><input data-el="mkTtlIn" inputmode="numeric" autocomplete="off" placeholder="off"><span>s</span></label>
+      <button class="mkl" data-a="mklong">LONG MAKER</button>
+      <button class="mks" data-a="mkshort">SHORT MAKER</button>
     </div>
     <div class="card3" data-el="card3">
       <label class="pctbox cp" data-el="cpBox"><input data-el="cpIn" inputmode="decimal" autocomplete="off"><span>%</span></label>
       <button class="close" data-a="close" data-el="closeB">PARTIAL CLOSE</button>
       <button class="close all" data-a="closeall" data-el="closeAllB">CLOSE</button>
+      <span class="lagbox" data-el="lagBox"><span>LAG</span><input data-el="lagIn" inputmode="numeric" autocomplete="off"><span>tick</span><input data-el="lagTtlIn" inputmode="numeric" autocomplete="off" placeholder="off"><span>s</span></span>
+      <button class="close lag" data-a="closelag" data-el="closeLagB">CLOSE LAG</button>
+      <label class="lagmkt" data-el="lagMktBox"><input type="checkbox" data-el="lagMktIn">→ MARKET</label>
       <div class="bars">
         <div class="bar"><div class="bl"><span>MARGIN USED</span><span data-el="m1t"></span></div><div class="track"><i data-el="m1f"></i></div></div>
         <div class="bar"><div class="bl"><span>MARGIN USED + ORDERS</span><span data-el="m2t"></span></div><div class="track"><i data-el="m2f"></i></div></div>
@@ -179,6 +182,14 @@ function mount(opts) {
       </div>
       <div class="csec" data-el="sLim" data-sec="lim"><div class="csh">Account limits<b class="sact" data-el="actLim" style="display:none">ACTIVE</b></div></div>
       <div class="csec" data-el="sCopy" data-sec="copy"><div class="csh">Copier accounts<b class="sact" data-el="actCopy" style="display:none">ACTIVE</b></div></div>
+      <div class="csec tb vt" data-el="sVt" data-sec="vt"><div class="csh">Virtual trades<b class="sact vtn" data-el="actVt" style="display:none"></b></div>
+        <div class="tbb">
+          <label class="omf"><span>Side</span><select data-el="vtSide"><option value="long">LONG</option><option value="short">SHORT</option></select></label>
+          <label class="omf"><span>Size</span><input data-el="vtQty" inputmode="decimal" autocomplete="off" placeholder="e.g. 0.01"></label>
+          <button class="vtadd" data-a="vtadd">+ VIRTUAL TRADE</button>
+          <div class="vtl" data-el="vtList"></div>
+        </div>
+      </div>
       <div class="csec tb" data-el="sBr" data-sec="br"><div class="csh">Bracket (SL / TP on every new entry)<b class="sact" data-el="actBr" style="display:none">ACTIVE</b></div>
         <div class="tbb">
           <label class="omcb tbon"><input type="checkbox" data-tb="brOn"> Bracket</label>
@@ -231,13 +242,6 @@ function mount(opts) {
   for (const el of root.querySelectorAll('[data-el]')) els[el.dataset.el] = el;
   els.layer = root.querySelector('.root');
   els.layer.classList.add('hidden0'); // start: invisible until Vest data are in (main.js reveal)
-  // CANCEL menu closes on a press elsewhere: outside the overlay (window sees only the host of the closed shadow root)
-  // or inside it but not on the menu or its button
-  const menuOpen = () => els.cxm.style.display !== 'none';
-  window.addEventListener('pointerdown', (ev) => menuOpen() && ev.target !== host && cxMenu(false), true);
-  root.addEventListener('pointerdown', (ev) => {
-    if (menuOpen() && !ev.composedPath().some((n) => n === els.cxm || (n.dataset && n.dataset.a === 'cxmenu'))) cxMenu(false);
-  }, true);
   // no tooltips anywhere in the column or on the chart (Gerry 2026-11-24: explanations only in the settings panel's ? and guide).
   // None is set in the code any more; the observer removes any that might come back.
   const noTips = (el) => {
@@ -289,7 +293,6 @@ function mount(opts) {
     }
     const cx = t.closest('button[data-cx]');
     if (cx) {
-      cxMenu(false);
       if (cx.disabled) return;
       const kind = cx.dataset.cx;
       return run(actions.cancelOrders(kind), kind === 'lm' ? 'pending limits cancelled' : kind === 'st' ? 'local stops cancelled' : 'all orders cancelled');
@@ -308,8 +311,8 @@ function mount(opts) {
     if (a === 'flat') run(actions.flat(), 'FLAT sent');
     else if (a === 'orders') actions.toggleOrders();
     else if (a === 'copy' && actions.copyToggle) actions.copyToggle();
-    else if (a === 'cxmenu') cxMenu(els.cxm.style.display === 'none');
     else if (a === 'be') run(actions.breakeven(), 'BE sent');
+    else if ((a === 'mklong' || a === 'mkshort') && actions.maker) run(actions.maker(a === 'mklong' ? 'long' : 'short'), `${a === 'mklong' ? 'LONG' : 'SHORT'} MAKER sent (post-only LIMIT)`);
     else if ((a === 'long' || a === 'short') && omLive()) {
       // Active plan: market entry with the plan size, SL and TP
       const m = getModel();
@@ -322,6 +325,8 @@ function mount(opts) {
       run(actions.planEntry('market', a, null, pl), `PLAN ${a.toUpperCase()} sent: ${pl.qty} with SL ${pl.sl}`);
     } else if (a === 'long' || a === 'short') run(actions.market(a), a.toUpperCase() + ' sent');
     else if (a === 'closeall') run(actions.closeAll(), 'CLOSE sent: pending orders stay');
+    else if (a === 'vtadd') vtAdd();
+    else if (a === 'closelag' && actions.closeLag) run(actions.closeLag(), 'CLOSE LAG sent (post-only reduce)');
     else if (a === 'close') run(actions.closePct(), 'PARTIAL CLOSE sent');
     else if (a === 'cmdfloat') setFloat(!cmdSt.float);
     else if (a === 'gdmode' && actions.gridMode) actions.gridMode();
@@ -356,6 +361,25 @@ function mount(opts) {
     const v = parseFloat(els.cpIn.value.replace(',', '.'));
     actions.setClosePct(v > 0 ? Math.min(100, v) : 0);
   });
+  // CLOSE LAG: lag in ticks, seconds before the fallback (empty = never), then MARKET
+  els.lagIn.addEventListener('input', () => {
+    const v = parseInt(els.lagIn.value, 10);
+    actions.setSetting('lagTicks', v >= 0 ? v : 0);
+  });
+  els.lagTtlIn.addEventListener('input', () => {
+    const v = parseInt(els.lagTtlIn.value, 10);
+    actions.setSetting('lagTtl', v > 0 ? v : 0);
+  });
+  els.lagMktIn.addEventListener('change', () => actions.setSetting('lagMkt', !!els.lagMktIn.checked));
+  // MAKER distance in ticks and auto-cancel seconds (empty / 0 = never)
+  els.mkIn.addEventListener('input', () => {
+    const v = parseInt(els.mkIn.value, 10);
+    actions.setSetting('mkTicks', v >= 0 ? v : 0);
+  });
+  els.mkTtlIn.addEventListener('input', () => {
+    const v = parseInt(els.mkTtlIn.value, 10);
+    actions.setSetting('mkTtl', v > 0 ? v : 0);
+  });
   els.pctIn.addEventListener('input', () => {
     const v = parseFloat(els.pctIn.value.replace(',', '.'));
     actions.setPct(v > 0 ? v : 0);
@@ -363,7 +387,6 @@ function mount(opts) {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.key === 'Escape') cxMenu(false);
       if (e.key === 'Escape' && drag) {
         endDrag(false);
         say('Cancelled', '');
@@ -400,6 +423,11 @@ let omBv = null; // bars of the last frame (previous candle, ATR) for the plan s
 // Plan entry on the chart: price where ENTRY was dropped (null = follows the market price, or the pending LIMIT of that side)
 let omAnchor = null; // { side, symbol, price, type: 'lm' | 'st' }
 let omFill = () => {}; // writes omSt back into the section fields (set in omSetup)
+// Virtual trades (v0.20.78, Gerry 2026-12-06): past LONG / SHORT entries typed by hand, only to see what they would make at the
+// current price. NOTHING is sent: local only, kept in localStorage 'vt1:vt' until removed (✕ on the chart line or in the list).
+const VT_KEY = 'vt1:vt';
+let vtSt = { side: 'long', qty: '', list: [] }; // list: [{ id, symbol, side, price, qty, at }]
+const vtRows = new Map(); // id -> { row, qty, el: {...} } rows of the list, kept (the size field keeps the focus)
 let moves = []; // [element, placeholder]
 const readJson = (k, def) => {
   try {
@@ -428,6 +456,7 @@ function colSetup() {
   };
   secFold = readJson(SEC_KEY, {});
   omSetup();
+  vtSetup();
   // Account limits: ON / OFF and level of each bar (FLAT when reached); the level is saved, ON is not (OFF after a reload)
   els.card3.addEventListener('click', (e) => {
     const ey = e.target.closest && e.target.closest('button.geye');
@@ -566,7 +595,7 @@ After a reload it comes back as VIEW.`);
   }
   for (const sec of els.colw.querySelectorAll('.csec')) sec.classList.toggle('folded', !!secFold[sec.dataset.sec]);
   // where each moved element lives on the chart
-  const list = [els.ordl, els.ordc, els.cpl, els.cpc, els.flatB, els.cpBox, els.closeB, els.closeAllB, els.msg, els.card, els.card2, els.card3, els.card4, els.card5];
+  const list = [els.ordl, els.ordc, els.cpl, els.cpc, els.flatB, els.cpBox, els.closeB, els.closeAllB, els.lagBox, els.closeLagB, els.lagMktBox, els.msg, els.card, els.card2, els.card3, els.card4, els.card5];
   moves = list.map((el) => {
     const ph = document.createComment('vt');
     el.before(ph);
@@ -784,13 +813,13 @@ function setCol(on) {
   if (on) {
     els.cmdTg.append(els.ordl, els.ordc, els.cpl, els.cpc);
     els.cmdb.prepend(els.card2);
-    els.cmdx.append(els.cpBox, els.closeB, els.closeAllB, els.flatB);
+    els.cmdx.append(els.cpBox, els.closeB, els.closeAllB, els.flatB, els.lagBox, els.closeLagB, els.lagMktBox);
     show(els.msg, false); // messages go to the panel header
     els.sPos.append(els.card);
     els.sLim.append(els.card3);
     els.sCopy.append(els.card4);
-    // under Trade commands, in this order (they float with it): copier, bracket, OCO, safe runner, risk & targets, trailing, account limits
-    els.cmd.append(els.sCopy, els.sBr, els.sGd, els.sOco, els.sSr, els.sOm, els.sTb, els.sLim);
+    // under Trade commands, in this order (they float with it): copier, virtual trades, bracket, OCO, safe runner, risk & targets, trailing, account limits
+    els.cmd.append(els.sCopy, els.sVt, els.sBr, els.sGd, els.sOco, els.sSr, els.sOm, els.sTb, els.sLim);
     syncFloat();
   } else {
     for (const [el, ph] of moves) ph.after(el);
@@ -841,20 +870,6 @@ function placeCmd() {
   const y = Math.round(Math.min(Math.max(0, cmdSt.y || 0), Math.max(0, window.innerHeight - 40)));
   els.cmd.style.left = x + 'px';
   els.cmd.style.top = y + 'px';
-}
-
-// CANCEL menu of the second card: closes on a choice, on Esc and on a click elsewhere
-function cxMenu(open) {
-  if (!els.cxm) return;
-  els.cxm.style.display = open ? '' : 'none';
-  els.card2.classList.toggle('cxopen', !!open);
-  const b = els.card2.querySelector('[data-a="cxmenu"]');
-  if (open && b && els.layer && els.layer.classList.contains('col')) {
-    // right under CANCEL, at least as wide as it
-    const c = els.card2.getBoundingClientRect(),
-      r = b.getBoundingClientRect();
-    Object.assign(els.cxm.style, { left: `${r.left - c.left}px`, top: `${r.bottom - c.top + 2}px`, minWidth: `${r.width}px`, width: 'auto' });
-  }
 }
 
 function say(text, kind) {
@@ -1296,6 +1311,17 @@ function draw() {
     if (els.cpIn.value !== want) els.cpIn.value = want;
   }
   els.closeAllB.disabled = busy || !pos;
+  els.closeLagB.disabled = busy || !pos;
+  if (root.activeElement !== els.lagIn) {
+    const want = String(Number.isFinite(+m.lagTicks) ? Math.max(0, Math.floor(+m.lagTicks)) : 2);
+    if (els.lagIn.value !== want) els.lagIn.value = want;
+  }
+  if (root.activeElement !== els.lagTtlIn) {
+    const want = +m.lagTtl > 0 ? String(Math.floor(+m.lagTtl)) : '';
+    if (els.lagTtlIn.value !== want) els.lagTtlIn.value = want;
+  }
+  els.lagMktIn.checked = !!m.lagMkt;
+  els.lagMktIn.disabled = !(+m.lagTtl > 0); // the fallback needs the seconds
   for (const k of ['tp', 'sl', 'be']) els.card2.querySelector(`[data-a="${k}"]`).disabled = busy || !(pos || (k !== 'be' && m.gdFar && m.gdFar[k]));
   const beB = els.card2.querySelector('[data-a="be"]'),
     beT = m.bePlus ? 'BE+' : 'BE';
@@ -1374,6 +1400,8 @@ function draw() {
   let h4 = 0;
   if (cp) {
     const td = (v) => `<td class="${F.cls(v)}">${F.usd(v, true)}</td>`;
+    // entry (average open price) of the position on the chart's market, chart decimals; — when flat
+    const te = (v) => `<td class="e">${Number.isFinite(v) ? F.priceG(v, priceDec) : '—'}</td>`;
     const tq = (q, side) => `<td class="q ${side === 'long' ? 'up' : side === 'short' ? 'down' : ''}">${q > 0 ? F.qty(q) : '—'}</td>`;
     // no Session column: in practice the same as Today
     // sync status of each copy against the master on this market (title = the reason)
@@ -1387,12 +1415,12 @@ function draw() {
       const bad = cp.armed && !r.master;
       return ` <b class="act${bad ? ' bad' : ''}">◀ ACTIVE</b>`;
     };
-    const row = (r) => `<tr data-id="${F.esc(r.id)}" class="${r.id === m.selected ? 'sel' + (cp.armed && !r.master ? ' bad' : '') : ''}"><td><i class="adot ${r.act || 'unk'}"></i>${F.esc(r.num || r.label)}${r.master ? ' <i>M</i>' : ''}${r.mult > 0 && !r.master ? ` <b class="cmx">x${F.mult(r.mult)}</b>` : ''}${sy(r)}${selTag(r)}</td>${tq(r.qty, r.side)}${td(r.upnl)}${td(r.dayPnl)}${td(r.totalPnl)}</tr>`;
+    const row = (r) => `<tr data-id="${F.esc(r.id)}" class="${r.id === m.selected ? 'sel' + (cp.armed && !r.master ? ' bad' : '') : ''}"><td><i class="adot ${r.act || 'unk'}"></i>${F.esc(r.num || r.label)}${r.master ? ' <i>M</i>' : ''}${r.mult > 0 && !r.master ? ` <b class="cmx">x${F.mult(r.mult)}</b>` : ''}${sy(r)}${selTag(r)}</td>${tq(r.qty, r.side)}${te(r.entry)}${td(r.upnl)}${td(r.dayPnl)}${td(r.totalPnl)}</tr>`;
     const html =
-      '<colgroup><col class="c0"><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>' +
-      `<tr class="h"><th><span class="cpt">${cp.dry ? '<b class="sy test">TEST MODE</b>' : 'ACCOUNT'}</span></th><th>Qty</th><th>Open</th><th>Today</th><th>Total</th></tr>` +
+      '<colgroup><col class="c0"><col class="c1"><col class="ce"><col class="c2"><col class="c3"><col class="c4"></colgroup>' +
+      `<tr class="h"><th><span class="cpt">${cp.dry ? '<b class="sy test">TEST MODE</b>' : 'ACCOUNT'}</span></th><th>Qty</th><th>Entry</th><th>Open</th><th>Today</th><th>Total</th></tr>` +
       cp.rows.map(row).join('') +
-      `<tr class="t"><td>Total</td>${tq(cp.tot.qty, null)}${td(cp.tot.upnl)}${td(cp.tot.dayPnl)}${td(cp.tot.totalPnl)}</tr>`;
+      `<tr class="t"><td>Total</td>${tq(cp.tot.qty, null)}${te(cp.tot.entry)}${td(cp.tot.upnl)}${td(cp.tot.dayPnl)}${td(cp.tot.totalPnl)}</tr>`;
     if (els.cpt.dataset.h !== html) {
       els.cpt.dataset.h = html;
       els.cpt.innerHTML = html;
@@ -1457,6 +1485,20 @@ function draw() {
     const want = m.pct > 0 ? String(m.pct) : '';
     if (els.pctIn.value !== want) els.pctIn.value = want;
   }
+  if (root.activeElement !== els.mkIn) {
+    const want = String(Number.isFinite(+m.mkTicks) ? Math.max(0, Math.floor(+m.mkTicks)) : 1);
+    if (els.mkIn.value !== want) els.mkIn.value = want;
+  }
+  if (root.activeElement !== els.mkTtlIn) {
+    const want = +m.mkTtl > 0 ? String(Math.floor(+m.mkTtl)) : '';
+    if (els.mkTtlIn.value !== want) els.mkTtlIn.value = want;
+  }
+  {
+    // Vest's maker fee for this market (from its market rules), next to the word MAKER
+    const f = m.market && m.market.makerFee;
+    const t = Number.isFinite(f) ? `MAKER ${+(f * 100).toFixed(4)}%` : 'MAKER';
+    if (els.mkFee.textContent !== t) els.mkFee.textContent = t;
+  }
   const sz = m.size || {};
   els.sz.textContent = sz.qty > 0 ? F.qty(sz.qty) : shortWhy(sz.why); // no text without an account; .sz: quantity style, without the symbol
   els.sz.className = 'sz' + (sz.qty > 0 ? '' : ' why');
@@ -1483,17 +1525,26 @@ function draw() {
     b.disabled = busy || omOn || !(sz.qty > 0); // Risk ON: market entries only from START on the MARKET label
     if (b.disabled && hoverSide === s) hoverSide = null;
   }
+  // MAKER: entries only (never against the position), % size as LONG / SHORT; off in Risk ON
+  for (const s of ['long', 'short']) {
+    const b = els.card2.querySelector(`[data-a="mk${s}"]`);
+    b.disabled = busy || omOn || !(sz.qty > 0) || !!(pos && pos.side !== s);
+  }
+  els.mkIn.disabled = els.mkTtlIn.disabled = omOn;
   const pend = m.pendings || [];
   const nLm = pend.filter((x) => !x.local).length,
     nSt = pend.filter((x) => x.local).length;
-  els.card2.querySelector('[data-a="cxmenu"]').disabled = !(nLm + nSt);
-  if (!(nLm + nSt)) cxMenu(false);
   els.cxLm.disabled = !nLm;
   els.cxSt.disabled = !nSt;
   els.cxAll.disabled = !(nLm + nSt);
-  els.cxLm.textContent = `Pending limits (${nLm})`;
-  els.cxSt.textContent = `Local stops (${nSt})`;
-  els.cxAll.textContent = `All orders (${nLm + nSt})`;
+  // short labels for the three buttons (v0.20.73), the count only when there is something to cancel
+  const cxT = (el, w, n) => {
+    const t = `✕ ${w}${n ? ` ${n}` : ''}`;
+    if (el.textContent !== t) el.textContent = t;
+  };
+  cxT(els.cxLm, 'LIMIT', nLm);
+  cxT(els.cxSt, 'STOP', nSt);
+  cxT(els.cxAll, 'ALL', nLm + nSt);
 
   // ── lines with labels: position SL/TP (draggable) and pending orders (with X to cancel)
   const items = [];
@@ -1794,6 +1845,13 @@ function draw() {
     }
   }
   for (const o of m.pendings || []) items.push({ id: 'o:' + o.id, kind: o.kind, price: o.price, order: o });
+  // virtual trades of this market: draggable entry, P&L at the current price, ✕ removes (nothing is ever sent)
+  for (const v of vtSt.list)
+    if (v.symbol === market.symbol) {
+      const dv = drag && drag.from === 'vt' && drag.moved && drag.existing.id === v.id;
+      items.push({ id: 'vt:' + v.id, kind: 'vt', price: dv ? drag.price : v.price, vt: v, vtDrag: !!dv });
+    }
+  vtDraw(market);
   for (const o of brGhosts) if (!items.some((i) => i.id === 'o:' + o.id)) items.push({ id: 'o:' + o.id, kind: o.kind, price: o.price, order: o, held: true });
   const seen = new Set();
   planNow.clear();
@@ -1844,6 +1902,16 @@ function draw() {
           const b = brNow.get(id);
           if (!b) return;
           return startDrag(e, el, b.k, { id, price: b.price, order: b.o, cur: b.cur }, 'br');
+        }
+        if (id.startsWith('vt:')) {
+          const v = vtSt.list.find((x) => 'vt:' + x.id === id);
+          if (!v) return;
+          if (e.target.closest('.x')) {
+            e.preventDefault();
+            e.stopPropagation();
+            return vtDel(v.id);
+          }
+          return startDrag(e, el, 'vt', { id: v.id, price: v.price }, 'vt');
         }
         if (id.startsWith('o:')) {
           const o = (cur.pendings || []).find((x) => 'o:' + x.id === id);
@@ -1902,6 +1970,16 @@ function draw() {
       le.chip.classList.toggle('drag', dragging);
       le.chip.classList.toggle('bad', !!(dragging && !drag.ok));
       le.chip.classList.toggle('act', omActNow); // order of the plan really there: black label
+    } else if (it.vt) {
+      const v = it.vt;
+      price = it.price;
+      const gp = mark > 0 ? (v.side === 'long' ? 1 : -1) * (mark - price) : NaN;
+      const usd = mark > 0 ? pnlUsd(v.side, v.qty, price, mark) : NaN;
+      html =
+        `<span class="k">${v.side === 'long' ? 'L' + ARROW_UP : 'S' + ARROW_DOWN}</span><b>${F.price(price, priceDec)}</b><span class="qy">${F.qty(v.qty)}</span>` +
+        `<span class="pt ${F.cls(gp)}">${Number.isFinite(gp) ? (gp > 0 ? '+' : gp < 0 ? '−' : '') + Math.abs(gp).toFixed(priceDec) + ' pt' : '—'}</span>` +
+        `<span class="pl ${F.cls(usd)}">${F.usd(usd, true)}</span><span class="x">✕</span>`;
+      le.chip.classList.toggle('drag', it.vtDrag);
     } else if (it.pvAvg) {
       const P = it.pv;
       price = P.avg;
@@ -2330,6 +2408,133 @@ function activeTags(m) {
   }
 }
 
+// ── virtual trades (local only, nothing is sent)
+function vtSave() {
+  writeJson(VT_KEY, vtSt);
+}
+
+function vtSetup() {
+  const v = readJson(VT_KEY, null);
+  if (v && Array.isArray(v.list))
+    vtSt = {
+      side: v.side === 'short' ? 'short' : 'long',
+      qty: v.qty != null ? String(v.qty) : '',
+      list: v.list.filter((x) => x && x.id && x.symbol && (x.side === 'long' || x.side === 'short') && +x.price > 0 && +x.qty > 0),
+    };
+  els.vtSide.value = vtSt.side;
+  els.vtQty.value = vtSt.qty;
+  els.vtSide.addEventListener('change', () => {
+    vtSt.side = els.vtSide.value === 'short' ? 'short' : 'long';
+    vtSave();
+  });
+  els.vtQty.addEventListener('input', () => {
+    vtSt.qty = els.vtQty.value;
+    vtSave();
+  });
+}
+
+const vtNum = (t) => parseFloat(String(t || '').replace(',', '.'));
+
+function vtAdd() {
+  const m = getModel();
+  const mk = m && m.market;
+  if (!mk || !(mk.mark > 0)) return say('Virtual trade: current price not available', 'err');
+  const qty = vtNum(els.vtQty.value);
+  if (!(qty > 0)) return say('Virtual trade: type the size first', 'err');
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  vtSt.list.push({ id, symbol: mk.symbol, side: vtSt.side, price: mk.mark, qty, at: Date.now() });
+  vtSave();
+  say(`VIRTUAL ${vtSt.side.toUpperCase()} ${qty} added at the current price: drag its line on the chart to the entry you want`, '');
+}
+
+function vtDel(id) {
+  const v = vtSt.list.find((x) => x.id === id);
+  vtSt.list = vtSt.list.filter((x) => x.id !== id);
+  vtSave();
+  if (v) say(`VIRTUAL ${v.side.toUpperCase()} @ ${v.price} removed`, '');
+}
+
+function vtMove(id, price) {
+  const v = vtSt.list.find((x) => x.id === id);
+  if (!v || !(price > 0)) return;
+  v.price = price;
+  vtSave();
+}
+
+/** List in the section: one row per virtual trade of this market (side, entry, size field, points, $, ✕) and the total. */
+function vtDraw(market) {
+  if (!els.vtList) return;
+  const { mark, priceDec, symbol } = market;
+  const mine = vtSt.list.filter((v) => v.symbol === symbol);
+  const others = vtSt.list.length - mine.length;
+  const seen = new Set();
+  let tot = 0;
+  for (const v of mine) {
+    seen.add(v.id);
+    let r = vtRows.get(v.id);
+    if (!r) {
+      const row = document.createElement('div');
+      row.className = 'vtr';
+      row.innerHTML = '<span class="vs"></span><b class="ve"></b><input class="vq" inputmode="decimal" autocomplete="off"><span class="vp"></span><span class="vu"></span><button type="button" class="vx" aria-label="Remove">✕</button>';
+      r = { row, s: row.querySelector('.vs'), e: row.querySelector('.ve'), q: row.querySelector('.vq'), p: row.querySelector('.vp'), u: row.querySelector('.vu') };
+      r.q.value = String(v.qty);
+      r.q.addEventListener('input', () => {
+        const q = vtNum(r.q.value);
+        const t = vtSt.list.find((x) => x.id === v.id);
+        if (t && q > 0) {
+          t.qty = q;
+          vtSave();
+        }
+      });
+      row.querySelector('.vx').addEventListener('click', () => vtDel(v.id));
+      vtRows.set(v.id, r);
+    }
+    if (r.row.parentNode !== els.vtList) els.vtList.appendChild(r.row);
+    const up = v.side === 'long';
+    const st = up ? 'LONG' : 'SHORT';
+    if (r.s.textContent !== st) {
+      r.s.textContent = st;
+      r.s.className = 'vs ' + (up ? 'up' : 'down');
+    }
+    const live = drag && drag.from === 'vt' && drag.moved && drag.existing.id === v.id ? drag.price : v.price;
+    const et = F.price(live, priceDec);
+    if (r.e.textContent !== et) r.e.textContent = et;
+    if (document.activeElement !== r.q && vtNum(r.q.value) !== v.qty) r.q.value = String(v.qty);
+    const gp = mark > 0 ? (up ? 1 : -1) * (mark - live) : NaN;
+    const usd = mark > 0 ? pnlUsd(v.side, v.qty, live, mark) : NaN;
+    if (Number.isFinite(usd)) tot += usd;
+    const pt = Number.isFinite(gp) ? (gp > 0 ? '+' : gp < 0 ? '−' : '') + Math.abs(gp).toFixed(priceDec) + ' pt' : '—';
+    if (r.p.textContent !== pt) r.p.textContent = pt;
+    r.p.className = 'vp ' + F.cls(gp);
+    const ut = F.usd(usd, true);
+    if (r.u.textContent !== ut) r.u.textContent = ut;
+    r.u.className = 'vu ' + F.cls(usd);
+  }
+  for (const [id, r] of vtRows)
+    if (!seen.has(id)) {
+      r.row.remove();
+      vtRows.delete(id);
+    }
+  // total + note, as the last row
+  let ft = els.vtList.querySelector('.vtt');
+  if (!ft) {
+    ft = document.createElement('div');
+    ft.className = 'vtt';
+  }
+  els.vtList.appendChild(ft);
+  const tt = mine.length
+    ? `<span>Total ${mine.length} at ${F.price(mark, priceDec)}</span><b class="${F.cls(tot)}">${F.usd(tot, true)}</b>`
+    : '<span>No virtual trade on this market: choose side and size, then + VIRTUAL TRADE and drag its line to the entry.</span>';
+  const html = tt + (others ? `<small>${others} more on other markets (shown there)</small>` : '');
+  if (ft.dataset.h !== html) {
+    ft.dataset.h = html;
+    ft.innerHTML = html;
+  }
+  const n = mine.length ? String(mine.length) : '';
+  if (els.actVt.textContent !== n) els.actVt.textContent = n;
+  els.actVt.style.display = n ? '' : 'none';
+}
+
 // ── dragging
 function startDrag(e, el, kind, existing, from) {
   const m = getModel();
@@ -2351,7 +2556,8 @@ function startDrag(e, el, kind, existing, from) {
     if (!drag.moved || !drag.g || !cur || !cur.market) return;
     const { tick, mark } = cur.market;
     drag.price = roundToTick(G.yToPrice(ev.clientY - drag.g.top, drag.g.vr, drag.g.height), tick);
-    if (drag.from === 'br') {
+    if (drag.from === 'vt') drag.ok = true; // a virtual entry can be anywhere
+    else if (drag.from === 'br') {
       const o = drag.existing.order;
       drag.ok = (o.side === 'long' ? 1 : -1) * (drag.kind === 'sl' ? o.price - drag.price : drag.price - o.price) > 0;
     } else if (drag.from === 'plan') drag.ok = drag.kind === 'lm' || (drag.price - drag.existing.entry) * (omPv === 'long' ? -1 : 1) > 0; // plan SL on the stop side of the entry
@@ -2453,6 +2659,7 @@ function endDrag(commit) {
   drag = null;
   if (!d || !commit) return;
   if (d.from === 'plan') return d.moved && omDrop(d);
+  if (d.from === 'vt') return d.moved && vtMove(d.existing.id, d.price);
   if (d.from === 'gd' || (d.from === 'card' && (d.kind === 'tp' || d.kind === 'sl') && (getModel() || {}).gdFar && getModel().gdFar[d.kind])) {
     if (!d.moved) return d.from === 'card' && say(`Grid on: drag ${NAME[d.kind]} to the chart, it becomes the farthest GRID ${d.kind.toUpperCase()} level`, '');
     if (!d.ok) return say('GRID: wrong side', 'err');

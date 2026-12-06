@@ -68,15 +68,30 @@ const stopHit = (side, trigger, price) => (side === 'long' ? price >= trigger : 
 
 const fmt = (v, step) => v.toFixed(decimalsOf(step));
 
+/**
+ * MAKER entry (v0.20.75, Gerry 2026-12-06: Vest's maker fee): post-only LIMIT `ticks` ticks on the passive side of the
+ * reference price (BUY below, SELL above), rounded away from it. ticks >= 0; 0 = at the reference price.
+ */
+function makerPrice(side, ref, tick, ticks, last) {
+  // v0.20.77: with the chart's last price too, the reference is the one farther on the passive side (BUY: the lower,
+  // SELL: the higher), so a small distance never lands inside the market when the mark lags the trades
+  if (last > 0 && ref > 0) ref = side === 'long' ? Math.min(ref, last) : Math.max(ref, last);
+  if (!(ref > 0) || !(tick > 0) || !(ticks >= 0)) return NaN;
+  const d = side === 'long' ? -1 : 1;
+  const raw = ref + d * ticks * tick;
+  const n = side === 'long' ? Math.floor(raw / tick + EPS) : Math.ceil(raw / tick - EPS);
+  return +(n * tick).toFixed(decimalsOf(tick));
+}
+
 /** New position (market IOC or limit GTC), without SL/TP: they are placed later from the chart. Body as Vest's ticket. */
-function openOrder({ symbol, side, qty, leverage, step, tick, type, price }) {
+function openOrder({ symbol, side, qty, leverage, step, tick, type, price, tif }) {
   const body = {
     orderType: type,
     leverage: String(leverage),
     side,
     symbol,
     quantity: fmt(qty, step),
-    timeInForce: type === 'limit' ? 'GTC' : 'IOC',
+    timeInForce: type === 'limit' ? tif || 'GTC' : 'IOC', // tif 'ALO' = post-only (maker buttons, v0.20.75)
     takeProfits: [],
     stopLosses: [],
   };
@@ -85,7 +100,7 @@ function openOrder({ symbol, side, qty, leverage, step, tick, type, price }) {
 }
 
 /** Add to a position on the same side. */
-function appendOrder({ pos, qty, leverage, step, tick, type, price }) {
+function appendOrder({ pos, qty, leverage, step, tick, type, price, tif }) {
   const body = {
     symbol: pos.symbol,
     positionId: pos.id,
@@ -93,27 +108,25 @@ function appendOrder({ pos, qty, leverage, step, tick, type, price }) {
     quantity: fmt(qty, step),
     leverage: String(leverage),
     isBuy: pos.side === 'long',
-    timeInForce: type === 'limit' ? 'GTC' : 'IOC',
+    timeInForce: type === 'limit' ? tif || 'GTC' : 'IOC',
   };
   if (type === 'limit') body.price = fmt(price, tick);
   return { method: 'POST', path: '/v3/positions/append', body };
 }
 
-/** Market reduction, reduce only. */
-function reduceOrder({ pos, qty, leverage, step }) {
-  return {
-    method: 'POST',
-    path: '/v3/positions/reduce',
-    body: {
-      positionId: pos.id,
-      orderType: 'market',
-      leverage: String(leverage),
-      quantity: fmt(qty, step),
-      timeInForce: 'IOC',
-      reduceOnly: true,
-      symbol: pos.symbol,
-    },
+/** Market reduction, reduce only. With type 'limit' + price + tif: a resting reduce (CLOSE LAG: tif 'ALO' = post-only, v0.20.76). */
+function reduceOrder({ pos, qty, leverage, step, type = 'market', price, tick, tif }) {
+  const body = {
+    positionId: pos.id,
+    orderType: type,
+    leverage: String(leverage),
+    quantity: fmt(qty, step),
+    timeInForce: type === 'limit' ? tif || 'GTC' : 'IOC',
+    reduceOnly: true,
+    symbol: pos.symbol,
   };
+  if (type === 'limit') body.price = fmt(price, tick);
+  return { method: 'POST', path: '/v3/positions/reduce', body };
 }
 
-module.exports = { maxLeverageFor, orderLeverage, tradingPower, maxQty, qtyForPct, entrySide, tooClose, stopHit, openOrder, appendOrder, reduceOrder, SPREAD };
+module.exports = { makerPrice, maxLeverageFor, orderLeverage, tradingPower, maxQty, qtyForPct, entrySide, tooClose, stopHit, openOrder, appendOrder, reduceOrder, SPREAD };

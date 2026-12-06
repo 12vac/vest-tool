@@ -57,6 +57,7 @@ function onMessage(raw) {
     if (m.channel === 'account_state') onAccountState(d);
     else if (m.channel === 'capital_account') onCapitalAccount(d);
     else if (m.channel === 'command_events') onCommandEvent(d);
+    else if (m.channel === 'notifications') onNotification(d);
   } catch (e) {
     log.error(`feed ${m.channel}: ${e.message}`);
   }
@@ -80,9 +81,55 @@ function onCapitalAccount(d) {
   onAccountsChanged('capital_account');
 }
 
+let onReject = null; // (event) => void, set by main: the reject is said in the panel header too (v0.20.75)
+// recent rejects (v0.20.80): Vest answers 200 to an order and REJECTS it a few ms later on command_events, sometimes even
+// before the HTTP answer arrives. Kept 30 s so a caller can check "was the order I just sent rejected?"
+const rejects = []; // { at, acc, oid, code, type }
 function onCommandEvent(d) {
-  if (String(d.status).toUpperCase() === 'REJECTED')
-    log.warn(`Vest rejected an order after accepting it (code ${d.error_code ?? '?'})`);
+  if (String(d.status).toUpperCase() === 'REJECTED') {
+    rejects.push({ at: Date.now(), acc: d.account_id, oid: d.order_id != null ? String(d.order_id) : null, code: d.error_code, type: d.event_type || '' });
+    while (rejects.length && Date.now() - rejects[0].at > 30000) rejects.shift();
+    log.warn(`Vest rejected an order after accepting it (code ${d.error_code ?? '?'}${d.event_type ? ', ' + d.event_type : ''})`);
+    if (onReject) onReject(d);
+  }
+}
+
+/**
+ * Waits up to ms for a REJECTED of an order sent on accountId at or after t0: with orderId, only that order; without
+ * (Vest gave no id), any reject of that account. Resolves the reject { code, type } or null.
+ */
+function waitReject(accountId, t0, orderId, ms = 1500) {
+  const oid = orderId != null ? String(orderId) : null;
+  const hit = () => rejects.find((r) => r.acc === accountId && r.at >= t0 - 50 && (!oid || !r.oid || r.oid === oid)) || null;
+  return new Promise((resolve) => {
+    const end = Date.now() + ms;
+    const tick = () => {
+      const r = hit();
+      if (r || Date.now() >= end) return resolve(r);
+      setTimeout(tick, 100);
+    };
+    tick();
+  });
+}
+
+/**
+ * v0.20.77 (Gerry's log 2026-12-06: no command_events at all, a post-only reduce vanished, while 'notifications' carried
+ * orderIds): order notices are logged with their type / category / class and the NAMES of their params (no values), to
+ * learn how Vest reports a dropped post-only. reject / fail: warning + header; cancel / expire: warning in the log only
+ * (the tool's own cancels produce them too; a post-only dropped by Vest is said in the header by entry.watchGone).
+ */
+function onNotification(d) {
+  const it = d.item || {};
+  if (!(Array.isArray(d.orderIds) && d.orderIds.length) && !/order|trade|fill/i.test(`${it.type} ${it.category} ${it.class}`)) return;
+  const acc = it.accountId && S.accounts[it.accountId];
+  const keys = it.params && typeof it.params === 'object' ? Object.keys(it.params).sort().join(',') : '';
+  const txt = `Vest notice${acc ? ' (' + acc.label + ')' : ''}: ${it.type || d.type || '?'} / ${it.category || '?'} / ${it.class || '?'}${keys ? ' [' + keys + ']' : ''}`;
+  const k = `${it.type} ${it.class}`;
+  if (/reject|fail/i.test(k)) {
+    log.warn(txt);
+    if (onReject) onReject({ account_id: it.accountId, notice: it.type });
+  } else if (/cancel|expire/i.test(k)) log.warn(txt);
+  else log.info(txt);
 }
 
 function start(onResync) {
@@ -90,4 +137,4 @@ function start(onResync) {
   hooks.setPrivateSocketHandler(attach);
 }
 
-module.exports = { start };
+module.exports = { start, waitReject, setOnReject: (fn) => (onReject = fn), _onMessage: onMessage }; // _onMessage: tests only

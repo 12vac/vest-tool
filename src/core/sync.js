@@ -268,7 +268,7 @@ async function refreshAccount(id, retry = true) {
     await ensureSymbols(store.heldSymbols());
     store.changed();
   } catch (e) {
-    log.warn(`${S.accounts[id].label}: re-read after the order failed (${e.message})`);
+    log.warn(`${S.accounts[id].label}: positions / orders re-read failed (${e.message}); the regular re-read follows`);
   }
 }
 
@@ -289,6 +289,7 @@ function applySymbols(list) {
       label: String(x.displaySymbol || x.symbol).replace(/-PERP$/, ''),
       aliases,
       takerFee: num(x.takerFee),
+      makerFee: num(x.makerFee),
       makerFee: num(x.makerFee),
       // for the maximum leverage: a missing 'capital' ratio means 'not defined', different from null
       margin: {

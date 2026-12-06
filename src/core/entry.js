@@ -178,12 +178,96 @@ async function closePct({ accountId, symbol, pct }) {
  * Closes the whole position with a REDUCE of the full size instead of /close: the attached LIMITs stay (checked on a real
  * account); with /close they disappear. Used by CLOSE, by the label's X and by PARTIAL CLOSE at 100%.
  */
-async function reduceAll({ accountId, symbol }) {
+async function reduceAll({ accountId, symbol, why }) {
   const pos = positionOn(accountId, symbol);
   if (!pos) throw new Error('no open position to close');
   const m = S.symbols[symbol];
   const lev = pos.leverage > 0 ? pos.leverage : sizeFor(accountId, symbol, 1).lev || 50;
-  return orders.send(accountId, Z.reduceOrder({ pos, qty: pos.qty, leverage: lev, step: m.step }), `CLOSE: reduce of the whole position (${pos.qty}), pending orders left`, pos.id);
+  return orders.send(accountId, Z.reduceOrder({ pos, qty: pos.qty, leverage: lev, step: m.step }), `${why || 'CLOSE'}: reduce of the whole position (${pos.qty}) at market, pending orders left`, pos.id);
+}
+
+/**
+ * CLOSE LAG (v0.20.76, Gerry 2026-12-06): the whole position closed with a post-only reduce LIMIT `ticks` ticks on the
+ * favourable side of the price (long: SELL above, short: BUY below), maker fee. ttl > 0: after ttl s, what is still pending is
+ * cancelled; with `market` the rest of the position is then closed at market like CLOSE (also when Vest refused the LIMIT
+ * because the price was already there). Without `market` nothing else is sent: the position may stay open.
+ */
+async function closeLag({ accountId, symbol, ticks, ttl, market, last }) {
+  const sync = require('./sync'); // lazy, as elsewhere in core
+  const log = require('../diag/log');
+  const pos = positionOn(accountId, symbol);
+  if (!pos || !(pos.qty > 0)) throw new Error('no open position to close');
+  const m = S.symbols[symbol],
+    mk = S.marks[symbol];
+  if (!m || !(mk && mk.px > 0)) throw new Error('current price not available');
+  if (!(ticks >= 0)) throw new Error('set the LAG in ticks (0 or more)');
+  const exit = pos.side === 'long' ? 'short' : 'long';
+  const price = Z.makerPrice(exit, mk.px, m.tick, ticks, last);
+  const lev = pos.leverage > 0 ? pos.leverage : sizeFor(accountId, symbol, 1).lev || 50;
+  const before = new Set(((S.state[accountId] || {}).orders || []).map((x) => x.id));
+  const order = Z.reduceOrder({ pos, qty: pos.qty, leverage: lev, step: m.step, type: 'limit', price, tick: m.tick, tif: 'ALO' });
+  const word = exit === 'long' ? 'BUY' : 'SELL';
+  const res = await orders.send(accountId, order, `CLOSE LAG: ${word} ${pos.qty} @ ${price} post-only reduce (${ticks} tick${ticks === 1 ? '' : 's'} from ${refText(mk.px, last)})${ttl > 0 ? `, ${ttl} s then ${market ? 'MARKET' : 'cancel'}` : ''}`, pos.id);
+  const rid = res && (res.orderId || res.order_id);
+  const find = () => {
+    const list = (S.state[accountId] || {}).orders || [];
+    return (rid && list.find((x) => x.id === rid)) || list.find((x) => !before.has(x.id) && x.symbol === symbol && x.side === exit && Math.abs(x.price - price) < m.tick / 2);
+  };
+  let done = false;
+  const fallback = async (why) => {
+    if (done) return;
+    done = true;
+    const left = positionOn(accountId, symbol);
+    if (!left || !(left.qty > 0) || left.id !== pos.id) return log.info(`CLOSE LAG @ ${price}: position closed`);
+    if (!market) return log.warn(`CLOSE LAG @ ${price}: ${why}; ${left.qty} still open (no market fallback)`);
+    await reduceAll({ accountId, symbol, why: `CLOSE LAG fallback (${why})` });
+  };
+  // v0.20.77 (Gerry's log 2026-12-06): Vest accepted the post-only reduce and dropped it at once, the tool waited the
+  // whole ttl. Now: gone from Vest 2 s later with the position unchanged -> said in the header, market fallback at once
+  watchGone({ accountId, symbol, find, qtyBefore: pos.qty, posId: pos.id, what: `CLOSE LAG ${word} @ ${price}`, onGone: () => fallback('the LIMIT was dropped by Vest') });
+  if (ttl > 0) {
+    setTimeout(async () => {
+      if (done) return;
+      try {
+        await sync.refreshAccount(accountId);
+        const o = find();
+        if (o) {
+          await cancelOrder({ accountId, orderId: o.id, label: `CLOSE LAG @ ${price} not filled in ${ttl} s` });
+          await sync.refreshAccount(accountId);
+        }
+        await fallback(`not filled in ${ttl} s`);
+      } catch (e) {
+        log.error(`CLOSE LAG fallback: ${e.message}`);
+      }
+    }, ttl * 1000);
+  }
+  return res;
+}
+
+const refText = (mark, last) => (last > 0 && Math.abs(last - mark) > 1e-9 ? `mark ${mark}, chart ${last}` : `${mark}`);
+
+let say = null; // (text, level) => void: header message, set by main (v0.20.77)
+const GONE_MS = 2000;
+/**
+ * v0.20.77: a post-only order accepted by Vest and gone GONE_MS later while the position is unchanged was dropped by
+ * Vest (most likely: it would have filled as taker). Said in red in the header; onGone() runs (CLOSE LAG: market fallback).
+ */
+function watchGone({ accountId, symbol, find, qtyBefore, posId, what, onGone }) {
+  setTimeout(async () => {
+    try {
+      await require('./sync').refreshAccount(accountId);
+      if (find()) return; // still pending: fine
+      const p = positionOn(accountId, symbol);
+      const q = p && (!posId || p.id === posId) ? p.qty : 0;
+      if (Math.abs(q - (qtyBefore || 0)) > 1e-12) return; // filled (in full or in part)
+      const msg = `${what}: no longer on Vest and nothing filled (post-only dropped by Vest: price too close?)`;
+      require('../diag/log').warn(msg);
+      if (say) say(`${what.split(' @')[0]} dropped by Vest`, 'err'); // the header has little room: details in the log
+      if (onGone) await onGone();
+    } catch (e) {
+      require('../diag/log').warn(`${what}: check after sending failed (${e.message})`);
+    }
+  }, GONE_MS);
 }
 
 /** ADD: adds the percentage size to the open position, at market. */
@@ -222,20 +306,49 @@ async function moveLimit({ accountId, symbol, order, price }) {
   if (side !== order.side) throw new Error(`a ${w} limit goes ${order.side === 'long' ? 'below' : 'above'} the price: for the other side cancel it and place a new one`);
   if (Z.tooClose(price, mk.px, m.tick)) throw new Error('too close to the price');
   if (Math.abs(price - order.price) < m.tick / 2) return null;
-  const pos = target(accountId, symbol, side, 'the move');
-  const lev = pos && pos.leverage > 0 ? pos.leverage : sizeFor(accountId, symbol, 1).lev;
-  if (!(lev > 0)) throw new Error('leverage unknown for this market');
-  const nu = pos
-    ? Z.appendOrder({ pos, qty: order.qty, leverage: lev, step: m.step, tick: m.tick, type: 'limit', price })
-    : Z.openOrder({ symbol, side, qty: order.qty, leverage: lev, step: m.step, tick: m.tick, type: 'limit', price });
-  const br = withBracket(nu, side, price, m);
-  await orders.send(accountId, nu, `LIMIT ${w} ${order.qty} moved ${order.price} -> ${price} (new)${br}`, pos ? pos.id : null);
-  try {
-    await cancelOrder({ accountId, orderId: order.id, label: `LIMIT ${w} @ ${order.price} (moved to ${price})` });
-  } catch (e) {
-    throw new Error(`WARNING: new LIMIT at ${price} placed but the old one at ${order.price} NOT cancelled (${e.message}): cancel it with the X`);
+  const feed = require('./feed');
+  const sync = require('./sync');
+  const log = require('../diag/log');
+  // the LIMIT at px, appended to the position / pending slot of this market if there is one (read again each time)
+  const place = async (px, what) => {
+    const pos = target(accountId, symbol, side, 'the move');
+    // v0.20.80 (Gerry: Vest said "wrong leverage" when the moved LIMIT vanished): the same leverage as when a LIMIT is placed
+    // (sizeFor: saved / plan leverage), NOT the position's own leverage field, which Vest refused on /append
+    const sl = sizeFor(accountId, symbol, 1).lev;
+    const lev = sl > 0 ? sl : pos && pos.leverage > 0 ? pos.leverage : NaN;
+    if (!(lev > 0)) throw new Error('leverage unknown for this market');
+    const nu = pos
+      ? Z.appendOrder({ pos, qty: order.qty, leverage: lev, step: m.step, tick: m.tick, type: 'limit', price: px })
+      : Z.openOrder({ symbol, side, qty: order.qty, leverage: lev, step: m.step, tick: m.tick, type: 'limit', price: px });
+    const br = withBracket(nu, side, px, m);
+    const t0 = Date.now();
+    const res = await orders.send(accountId, nu, `LIMIT ${w} ${order.qty} ${what}${br}`, pos ? pos.id : null);
+    // Vest may accept it and reject it a few ms later (command_events): checked before touching the old one
+    return feed.waitReject(accountId, t0, res && (res.orderId || res.order_id), 1500);
+  };
+  const cancelOld = () => cancelOrder({ accountId, orderId: order.id, label: `LIMIT ${w} @ ${order.price} (moved to ${price})` });
+  // 1) new first, old cancelled after: the LIMIT is never missing
+  const rej = await place(price, `moved ${order.price} -> ${price} (new)`);
+  if (!rej) {
+    try {
+      await cancelOld();
+    } catch (e) {
+      throw new Error(`WARNING: new LIMIT at ${price} placed but the old one at ${order.price} NOT cancelled (${e.message}): cancel it with the X`);
+    }
+    return true;
   }
-  return true;
+  // 2) v0.20.80 (Gerry's log 2026-12-06, code 10004 three times with a position open): Vest refused the new one while the
+  // old was still pending (most likely the margin of both). Old cancelled first, then the new one; refused again -> the
+  // old one is placed back where it was.
+  log.warn(`LIMIT move: Vest refused the new LIMIT at ${price} while the old one was pending (code ${rej.code ?? '?'}): old cancelled first, then the new one`);
+  await cancelOld();
+  await sync.refreshAccount(accountId);
+  const rej2 = await place(price, `at ${price} (move, after cancelling the old one)`);
+  if (!rej2) return true;
+  await sync.refreshAccount(accountId);
+  const rej3 = await place(order.price, `back at ${order.price} (the move to ${price} was refused)`);
+  if (rej3) throw new Error(`Vest refused the LIMIT at ${price} (code ${rej2.code ?? '?'}) and refused to put it back at ${order.price}: NO LIMIT pending now`);
+  throw new Error(`Vest refused the LIMIT at ${price} (code ${rej2.code ?? '?'}): the old one is back at ${order.price}`);
 }
 
 /**
@@ -297,9 +410,52 @@ async function planMove({ accountId, symbol, order, price, plan }) {
   }
 }
 
+/**
+ * MAKER entry (v0.20.75, Gerry 2026-12-06): post-only LIMIT (timeInForce ALO) `ticks` ticks from the current price on the
+ * passive side, size from the % as LONG / SHORT. Vest refuses it instead of filling it as taker if the price has already
+ * reached it: never retried at market. Adds to a position on the same side; never against it (no reduce, no reversal).
+ * ttl > 0: what is still pending after ttl seconds is cancelled (only that order, found by side and price).
+ */
+const makerTimers = new Set();
+async function makerEntry({ accountId, symbol, side, pct, cap, ticks, ttl, last }) {
+  checkPct(pct, cap);
+  const m = S.symbols[symbol],
+    mk = S.marks[symbol];
+  if (!m || !(mk && mk.px > 0)) throw new Error('current price not available');
+  if (!(ticks >= 0)) throw new Error('set the MAKER distance in ticks (0 or more)');
+  const price = Z.makerPrice(side, mk.px, m.tick, ticks, last);
+  if (!(price > 0)) throw new Error('maker price not computable');
+  const sz = sizeFor(accountId, symbol, pct);
+  if (sz.why) throw new Error(sz.why);
+  const pos = target(accountId, symbol, side, 'a maker limit');
+  const args = { qty: sz.qty, leverage: sz.lev, step: m.step, tick: m.tick, type: 'limit', price, tif: 'ALO' };
+  const order = pos ? Z.appendOrder({ pos, ...args }) : Z.openOrder({ symbol, side, ...args });
+  const br = withBracket(order, side, price, m);
+  const label = `MAKER ${side === 'long' ? 'BUY' : 'SELL'} ${sz.qty} @ ${price} post-only (${ticks} tick${ticks === 1 ? '' : 's'} from ${refText(mk.px, last)})${pos && pos.qty > 0 ? ' (add)' : ''}${br}`;
+  // ids pending before this order: the auto-cancel touches only the order born from this click (not an older one at the same price)
+  const before = new Set(((S.state[accountId] || {}).orders || []).map((x) => x.id));
+  const res = await orders.send(accountId, order, label, pos ? pos.id : null);
+  const rid = res && (res.orderId || res.order_id);
+  const find = () => {
+    const list = (S.state[accountId] || {}).orders || [];
+    return (rid && list.find((x) => x.id === rid)) || list.find((x) => !before.has(x.id) && x.symbol === symbol && x.side === side && !x.reduceOnly && Math.abs(x.price - price) < m.tick / 2);
+  };
+  watchGone({ accountId, symbol, find, qtyBefore: pos ? pos.qty : 0, posId: pos ? pos.id : null, what: `MAKER ${side === 'long' ? 'BUY' : 'SELL'} @ ${price}` });
+  if (ttl > 0) {
+    const t = setTimeout(() => {
+      makerTimers.delete(t);
+      const o = find();
+      if (!o) return; // filled, cancelled or refused meanwhile
+      cancelOrder({ accountId, orderId: o.id, label: `MAKER ${side === 'long' ? 'BUY' : 'SELL'} @ ${price} not filled in ${ttl} s` }).catch((e) => require('../diag/log').warn('MAKER auto-cancel: ' + e.message));
+    }, ttl * 1000);
+    makerTimers.add(t);
+  }
+  return res;
+}
+
 /** Cancels a pending order. */
 function cancelOrder({ accountId, orderId, label }) {
   return orders.send(accountId, { method: 'POST', path: '/v3/positions/cancel-order', body: { orderId } }, `cancel ${label || orderId}`, null);
 }
 
-module.exports = { placeGrid, setBracket, planOpen, planMove, sizeFor, positionOn, placeholderOn, target, marketOpen, closePct, reduceAll, moveLimit, placeLimit, marketEntry, addMarket, cutHalf, cancelOrder, checkPct };
+module.exports = { setSay: (fn) => (say = fn), closeLag, makerEntry, placeGrid, setBracket, planOpen, planMove, sizeFor, positionOn, placeholderOn, target, marketOpen, closePct, reduceAll, moveLimit, placeLimit, marketEntry, addMarket, cutHalf, cancelOrder, checkPct };

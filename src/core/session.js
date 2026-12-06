@@ -10,6 +10,11 @@ const hooks = require('./hooks');
 
 const CHANNEL = 'vest-session-sync';
 const RENEW_MARGIN_MS = 60000;
+// v0.20.74 (Gerry's log 2026-12-06: a mint right after Vest rotated the user token failed with "no Vest session"): account
+// tokens are renewed in the background WARM_MS before they expire, waiting up to BG_WAIT_MS for the new user token, so an
+// order always finds a valid account token and never has to mint at the moment Vest rotates the session.
+const WARM_MS = 5 * 60000;
+const BG_WAIT_MS = 30000;
 const FALLBACK_AFTER_MS = 5000;
 
 let user = null; // { token, exp, uid, source }
@@ -82,7 +87,47 @@ function tapXhr() {
   log.warn('Session channel silent: XHR fallback enabled');
 }
 
+let warmFail = 0;
+let warmSaid = false;
+let onWarnHeader = null; // (text) => void, set by main: header warning when the renewal is about to run out (v0.20.77)
+const WARN_LEFT_MS = 90000;
+/**
+ * Background: every account token in use is renewed WARM_MS before it expires (orders keep using the old one meanwhile).
+ * v0.20.77 (Gerry's log 2026-12-06): the first try usually fails (Vest's page has not renewed its own session yet) and a
+ * later one succeeds: failures are only logged as info; a renewal after failures is logged; the XHR fallback is enabled at
+ * the first failure; a warning (log + header) only when less than 90 s are left and it still fails.
+ */
+function warm() {
+  const now = Date.now();
+  for (const [id, c] of accountTokens) {
+    // short-lived tokens: renewed at half their life, never in a loop
+    const margin = Math.min(WARM_MS, ((c.exp - (c.at || now)) || 0) / 2);
+    if (minting.has(id) || c.exp - now > margin) continue;
+    mint(id, BG_WAIT_MS).then(
+      () => {
+        if (warmFail) log.info(`Account token renewed in the background after ${warmFail} failed tr${warmFail === 1 ? 'y' : 'ies'}`);
+        warmFail = 0;
+        warmSaid = false;
+      },
+      (e) => {
+        const left = c.exp - Date.now();
+        if (!warmFail++) {
+          log.info(`Account token renewal in the background: not yet (${e.message}), retried every 20 s; the current token works for ${Math.max(0, Math.round(left / 1000))} s`);
+          tapXhr(); // the page's next request carries the new session
+        }
+        if (!warmSaid && left < WARN_LEFT_MS) {
+          warmSaid = true;
+          const msg = `Vest session not renewed: the account token expires in ${Math.max(0, Math.round(left / 1000))} s. Click anywhere on Vest's page (or reload it)`;
+          log.warn(msg);
+          if (onWarnHeader) onWarnHeader(msg);
+        }
+      },
+    );
+  }
+}
+
 function start() {
+  setInterval(warm, 20000);
   if (typeof BroadcastChannel === 'function') {
     try {
       bc = new BroadcastChannel(CHANNEL);
@@ -116,7 +161,7 @@ function start() {
 }
 
 /** The user token in use was rejected (401): drops it and asks the page for the current one. */
-function renewUser(rejected) {
+function renewUser(rejected, wait = 8000) {
   if (user && user.token === rejected) {
     user = null;
     log.info('Vest renewed the session token: using the new one');
@@ -126,17 +171,17 @@ function renewUser(rejected) {
   const t = setTimeout(() => {
     if (!user) tapXhr();
   }, 3000);
-  return userToken(8000).finally(() => clearTimeout(t));
+  return userToken(wait).finally(() => clearTimeout(t));
 }
 
 /** Runs fn(userToken); on 401 renews the user token and retries ONCE. */
-async function withUser(fn) {
-  const ut = await userToken(10000);
+async function withUser(fn, wait = 8000) {
+  const ut = await userToken(Math.max(10000, wait));
   try {
     return await fn(ut);
   } catch (e) {
     if (!(e instanceof HttpError) || e.status !== 401) throw e;
-    const fresh = await renewUser(ut);
+    const fresh = await renewUser(ut, wait);
     return fn(fresh);
   }
 }
@@ -165,10 +210,15 @@ const minting = new Map(); // accountId -> Promise
 function accountToken(accountId) {
   const c = accountTokens.get(accountId);
   if (c && c.exp - RENEW_MARGIN_MS > Date.now()) return Promise.resolve(c);
+  return mint(accountId, 8000);
+}
+
+/** New account token (one mint at a time per account). On failure the cached token, if any, is kept. */
+function mint(accountId, wait) {
   if (minting.has(accountId)) return minting.get(accountId);
   const p = (async () => {
     try {
-      const r = await withUser((ut) => request('/v3/auth/account-token', { method: 'POST', token: ut, body: { accountId } }));
+      const r = await withUser((ut) => request('/v3/auth/account-token', { method: 'POST', token: ut, body: { accountId } }), wait);
       const tok = r && (r.apiKey || r.accessToken);
       if (!tok) throw new Error('account-token: no token in the response');
       const cl = decodeJwt(tok);
@@ -176,7 +226,7 @@ function accountToken(accountId) {
       // shape of the response, without the token
       log.noteShape('POST /v3/auth/account-token', r); // shape only; the refreshToken in the response is not kept
       log.noteShape('account token claims', cl); // describe() keeps only names and types
-      const v = { token: tok, exp: toMs(r.accessExpiresAtMs) || toMs(cl.exp), canTrade: 'canTrade' in cl ? !!cl.canTrade : null };
+      const v = { token: tok, at: Date.now(), exp: toMs(r.accessExpiresAtMs) || toMs(cl.exp), canTrade: 'canTrade' in cl ? !!cl.canTrade : null };
       accountTokens.set(accountId, v);
       return v;
     } finally {
@@ -212,6 +262,7 @@ const canTradeOf = (accountId) => {
 
 module.exports = {
   start,
+  setOnWarn: (fn) => (onWarnHeader = fn),
   status,
   onChange: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
   userToken,
@@ -221,4 +272,5 @@ module.exports = {
   canTradeOf,
   dropAccountToken: (id) => accountTokens.delete(id),
   uid: () => (user ? user.uid : null),
+  _test: { offer, warm, tokens: accountTokens }, // tests only
 };

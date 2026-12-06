@@ -66,3 +66,24 @@ test('bodies: open limit/market, append, reduce (strings, as the ticket)', () =>
     body: { positionId: 'P1', orderType: 'market', leverage: '5', quantity: '1.0000', timeInForce: 'IOC', reduceOnly: true, symbol: 'S' },
   });
 });
+
+test('v0.20.75: makerPrice = passive side of the price, on the tick grid', () => {
+  const Zm = require('../src/domain/sizing');
+  assert.equal(Zm.makerPrice('long', 20010.1, 0.25, 1), 20009.75); // 20010.1 - 0.25 = 20009.85 -> down to 20009.75
+  assert.equal(Zm.makerPrice('short', 20010.1, 0.25, 1), 20010.5); // 20010.35 -> up to 20010.5
+  assert.equal(Zm.makerPrice('long', 20010, 0.25, 0), 20010);
+  assert.equal(Zm.makerPrice('short', 20010, 0.25, 2), 20010.5);
+  assert.ok(Number.isNaN(Zm.makerPrice('long', NaN, 0.25, 1)));
+});
+
+test('makerPrice v0.20.77: the chart price moves the reference to the safe side', () => {
+  const { makerPrice } = require('../src/domain/sizing');
+  // Gerry's case: mark 44338.1 below the trades (44340.6): SELL 1 tick above the HIGHER of the two
+  assert.equal(makerPrice('short', 44338.1, 0.1, 1, 44340.6), 44340.7);
+  assert.equal(makerPrice('short', 44340.6, 0.1, 1, 44338.1), 44340.7);
+  // BUY: below the LOWER of the two
+  assert.equal(makerPrice('long', 44321.4, 0.1, 2, 44322.0), 44321.2);
+  assert.equal(makerPrice('long', 44322.0, 0.1, 2, 44321.4), 44321.2);
+  // no chart price: mark only, as before
+  assert.equal(makerPrice('short', 44338.1, 0.1, 1, NaN), 44338.2);
+});

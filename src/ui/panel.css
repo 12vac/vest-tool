@@ -299,3 +299,4 @@ b.act { font-size: 10px; padding: 1px 4px 0; border-radius: 3px; color: #0b1220;
 .smw .smgo { background: #b91c1c; border-color: #fff; color: #fff; font-weight: 800; }
 .smw .smx { padding: 1px 6px; }
 .smc { background: #2b0a2e; border: 1px solid #e879f9; color: #f5d0fe; }
+.panel .cpacc .cmul .clim { width: 52px; } /* v0.20.73: multiplier up to 9999 */

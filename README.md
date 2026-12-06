@@ -19,7 +19,7 @@ others, a candle countdown and the last swing high / low.
   (`@grant none`, no `@updateURL` / `@downloadURL` / `@require`). The build refuses to produce a file that breaks these rules.
 - Tokens stay in memory: never written to storage, never logged, never sent anywhere but Vest.
 - **Orders switch**: off after every page reload. While it is off the script can only *close and cancel* (FLAT, FLATTEN ALL,
-  the CANCEL menu); it can never open or modify a position. Switching it on asks for confirmation.
+  the ✕ LIMIT / ✕ STOP / ✕ ALL buttons); it can never open or modify a position. Switching it on asks for confirmation.
 - **Copier**: off after every page reload, never re-armed automatically. Starting it requires Orders ON and a confirmation.
 - **Self-matching guard**: Vest allows opposite positions on different accounts but bans self-matching (your own orders
   filling against each other). Before every order (Trade commands, plans, Bracket, Grid, OCO, Safe runner, copier, FLAT,
@@ -27,18 +27,15 @@ others, a candle countdown and the last swing high / low.
   already refuses the opposite side on the same account). A LIMIT that would cross one of them, or a market order with any
   opposite pending order there, is a risk:
   - entries are refused, with a red strip in the header naming the order in the way;
-  - a partial exit (PARTIAL CLOSE, a reduction by hand, by the copier or automatic) goes out as a LIMIT IOC one tick beyond
-    every order in the way: it fills only at prices that cannot hit them, the rest is cancelled at once, and nothing of yours
-    is cancelled. Only when that is not possible (the order in the way is at the market) the rules below apply;
-  - manual exits are refused, with a *CANCEL THAT ORDER, THEN CLOSE* button;
-  - automatic exits (Account limits FLAT, Safe runner, copies following the master) cancel the orders in the way, say so,
-    then close; if a cancel fails, the exit is not sent;
+  - exits are never blocked by it. A reduction (PARTIAL CLOSE, by hand, by the copier or automatic) goes out as a LIMIT IOC one
+    tick beyond every order in the way: it fills only at prices that cannot hit them and the rest is cancelled at once, so
+    nothing is cancelled. When that is not possible (a full close, or the order in the way is at the market) the tool cancels
+    the orders in the way first, whichever account holds them (the copier's master included), then sends the exit; a line in
+    the log says which. Only a cancel that fails stops the exit (red strip);
   - if another account's orders are not read yet or older than 90 s, entries are refused and exits go out with a warning;
   - a violet strip shows pending orders of two accounts that already cross (for example placed by hand on Vest);
-  - with the copier ON the master commands: the master's orders are never touched. A copy whose full close could hit a
-    master's pending order is NOT closed: a red strip names it, and you close it by hand once that order is gone.
-    About 2.5 s after a copied reduction the copy's size is read again; if it is still too big the rest is reduced once more,
-    and if it is still off a red line in the log says so.
+  - with the copier ON, about 2.5 s after a copied reduction the copy's size is read again; if it is still too big the rest is
+    reduced once more, and if it is still off a red line in the log says so.
   Orders placed with Vest's own ticket are not checked.
 - Only the order endpoints the tool needs are allowed; everything else (withdrawals, account settings...) is blocked in code.
 
@@ -65,9 +62,17 @@ Do not run two copies of this script at the same time (for example an old and a 
   (N trades, wins ▲, losses ▼). Until Vest's data are in, the column shows "WAITING FOR VEST DATA".
 - **Column under the folded panel** (for the chart's market and the selected account), each section foldable by its title:
   - *Trade commands*: size in % of the maximum size (never above the size cap), LIMIT and STOP (drag them onto the chart),
-    LONG / SHORT (market), TP / SL / BE, the CANCEL menu (pending limits, local stops or all orders on the market),
-    PARTIAL CLOSE / CLOSE, FLAT, ORDERS and COPY switches. ⇱ detaches it as a floating window you can drag anywhere;
-    ⇥ puts it back. The *Copier accounts* (master and copies with size and P&L) sit right under it and float with it.
+    LONG / SHORT (market), TP / SL / BE, ✕ LIMIT / ✕ STOP / ✕ ALL (cancel the pending limits, the local stops or every
+    order on the market; the count shows when there are any), PARTIAL CLOSE / CLOSE, FLAT, ORDERS and COPY switches.
+    *LONG MAKER / SHORT MAKER*: a post-only LIMIT (Vest's ALO: it is refused rather than filled as a taker) a number of ticks
+    on the passive side of the price, with the % size and the bracket legs; optionally cancelled after N seconds.
+    *CLOSE LAG*: closes the whole position with a post-only LIMIT a number of ticks on the passive side; after N seconds, if
+    it has not filled (or Vest dropped it), the rest is closed at market (→ MARKET on) or the order is just cancelled. ⇱ detaches it as a floating window you can drag anywhere;
+    ⇥ puts it back. The *Copier accounts* (master and copies with size, entry price and P&L; the total row shows the
+    size-weighted entry when all are on the same side) sit right under it and float with it.
+  - *Virtual trades*: past LONG / SHORT entries you add by hand (side, size, then drag the line to the entry price) to see
+    what they would make at the current price. Shown on the chart as an L / S line with points and $ (no fees), size editable,
+    ✕ removes. Local only: nothing is sent to Vest; kept in this browser per market.
   - *Risk & targets*: see below.
   - *Trailing & breakeven*: the same settings as in the panel.
   - *Account limits*: MARGIN USED, MARGIN USED + ORDERS, DAILY PROFIT TARGET, DAILY LOSS LIMIT, MAX OPEN PROFIT / LOSS,
@@ -120,6 +125,8 @@ Do not run two copies of this script at the same time (for example an old and a 
 - **BE**: moves the stop to the entry (or entry + the BE+ profit set in the panel). Only when the price is already past it.
 - **FLAT**: cancels the local stops and every pending order on the chart's market, then closes the position. Works with Orders OFF.
 - **CLOSE / PARTIAL CLOSE**: closes all or part of the position at market and leaves the pending orders in place.
+- **Moving a LIMIT** (drag its label) places the new one first, waits up to 1.5 s for Vest to accept it, then cancels the old
+  one; if Vest refuses the new one, the old one is put back at its price.
 - **STOP entries are local**: Vest has no native entry stop, so the stop lives in this browser tab and sends a market order when
   the price (read every 0.5 s) touches it. Closing the tab, reloading or switching Orders off removes it. It may fill late
   and with slippage, and it does not trigger on a price older than 3 s.
@@ -135,7 +142,9 @@ Do not run two copies of this script at the same time (for example an old and a 
 ## Copier
 In the panel's Copier section each account is *—*, *Master* or *Copy*. Sizing is **1:1** (same size) or **Cap-to-fit**
 (proportional to equity, only scaling down, with a 5% margin) or **DD left** (a copy with less drawdown left than the master
-is scaled down in proportion, never up); a per-copy **multiplier** overrides them for that account. With the copier ON the tool
+is scaled down in proportion, never up); a per-copy **multiplier** (up to 9999) overrides them for that account, and a
+per-copy **max loss %** stops copying to a copy whose loss today reaches that % of the drawdown it had left at the start of
+the day. With the copier ON the tool
 trades only from the master. Every successful order of the master is mirrored on the copies,
 whether it comes from this tool or from Vest's own order ticket: market entries and adds, reductions, closes, FLAT, pending
 LIMIT/STOP orders and their cancellations, SL/TP. If the master's position disappears (SL/TP hit, closed on the site), the copies
