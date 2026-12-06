@@ -65,9 +65,11 @@ Do not run two copies of this script at the same time (for example an old and a 
     LONG / SHORT (market), TP / SL / BE, ✕ LIMIT / ✕ STOP / ✕ ALL (cancel the pending limits, the local stops or every
     order on the market; the count shows when there are any), PARTIAL CLOSE / CLOSE, FLAT, ORDERS and COPY switches.
     *LONG MAKER / SHORT MAKER*: a post-only LIMIT (Vest's ALO: it is refused rather than filled as a taker) a number of ticks
-    on the passive side of the price, with the % size and the bracket legs; optionally cancelled after N seconds.
-    *CLOSE LAG*: closes the whole position with a post-only LIMIT a number of ticks on the passive side; after N seconds, if
-    it has not filled (or Vest dropped it), the rest is closed at market (→ MARKET on) or the order is just cancelled. ⇱ detaches it as a floating window you can drag anywhere;
+    on the passive side of the price, with the % size and the bracket legs; it stays until it fills or you cancel it.
+    *CLOSE LAG*: closes the whole position with a post-only LIMIT a number of ticks on the passive side; it stays until it
+    fills or you cancel it. If Vest drops it (price already there, checked 2 s after sending) and → MARKET is ticked, the
+    position is closed at market; without → MARKET it stays open.
+    ⇱ detaches Trade commands as a floating window you can drag anywhere;
     ⇥ puts it back. The *Copier accounts* (master and copies with size, entry price and P&L; the total row shows the
     size-weighted entry when all are on the same side) sit right under it and float with it.
   - *Virtual trades*: past LONG / SHORT entries you add by hand (side, size, then drag the line to the entry price) to see
@@ -125,7 +127,7 @@ Do not run two copies of this script at the same time (for example an old and a 
 - **BE**: moves the stop to the entry (or entry + the BE+ profit set in the panel). Only when the price is already past it.
 - **FLAT**: cancels the local stops and every pending order on the chart's market, then closes the position. Works with Orders OFF.
 - **CLOSE / PARTIAL CLOSE**: closes all or part of the position at market and leaves the pending orders in place.
-- **Moving a LIMIT** (drag its label) places the new one first, waits up to 1.5 s for Vest to accept it, then cancels the old
+- **Moving a LIMIT** (drag its label) places the new one first, waits up to 0.4 s for Vest to accept it, then cancels the old
   one; if Vest refuses the new one, the old one is put back at its price.
 - **STOP entries are local**: Vest has no native entry stop, so the stop lives in this browser tab and sends a market order when
   the price (read every 0.5 s) touches it. Closing the tab, reloading or switching Orders off removes it. It may fill late

@@ -113,7 +113,7 @@ function mount(opts) {
       <button class="be" data-a="be">BE</button>
       <button class="long" data-a="long">LONG</button>
       <button class="short" data-a="short">SHORT</button>
-      <label class="mkbox"><span data-el="mkFee">MAKER</span><input data-el="mkIn" inputmode="numeric" autocomplete="off"><span>tick</span><input data-el="mkTtlIn" inputmode="numeric" autocomplete="off" placeholder="off"><span>s</span></label>
+      <label class="mkbox"><span data-el="mkFee">MAKER</span><input data-el="mkIn" inputmode="numeric" autocomplete="off"><span>tick</span></label>
       <button class="mkl" data-a="mklong">LONG MAKER</button>
       <button class="mks" data-a="mkshort">SHORT MAKER</button>
     </div>
@@ -121,7 +121,7 @@ function mount(opts) {
       <label class="pctbox cp" data-el="cpBox"><input data-el="cpIn" inputmode="decimal" autocomplete="off"><span>%</span></label>
       <button class="close" data-a="close" data-el="closeB">PARTIAL CLOSE</button>
       <button class="close all" data-a="closeall" data-el="closeAllB">CLOSE</button>
-      <span class="lagbox" data-el="lagBox"><span>LAG</span><input data-el="lagIn" inputmode="numeric" autocomplete="off"><span>tick</span><input data-el="lagTtlIn" inputmode="numeric" autocomplete="off" placeholder="off"><span>s</span></span>
+      <span class="lagbox" data-el="lagBox"><span>LAG</span><input data-el="lagIn" inputmode="numeric" autocomplete="off"><span>tick</span></span>
       <button class="close lag" data-a="closelag" data-el="closeLagB">CLOSE LAG</button>
       <label class="lagmkt" data-el="lagMktBox"><input type="checkbox" data-el="lagMktIn">→ MARKET</label>
       <div class="bars">
@@ -366,19 +366,11 @@ function mount(opts) {
     const v = parseInt(els.lagIn.value, 10);
     actions.setSetting('lagTicks', v >= 0 ? v : 0);
   });
-  els.lagTtlIn.addEventListener('input', () => {
-    const v = parseInt(els.lagTtlIn.value, 10);
-    actions.setSetting('lagTtl', v > 0 ? v : 0);
-  });
   els.lagMktIn.addEventListener('change', () => actions.setSetting('lagMkt', !!els.lagMktIn.checked));
   // MAKER distance in ticks and auto-cancel seconds (empty / 0 = never)
   els.mkIn.addEventListener('input', () => {
     const v = parseInt(els.mkIn.value, 10);
     actions.setSetting('mkTicks', v >= 0 ? v : 0);
-  });
-  els.mkTtlIn.addEventListener('input', () => {
-    const v = parseInt(els.mkTtlIn.value, 10);
-    actions.setSetting('mkTtl', v > 0 ? v : 0);
   });
   els.pctIn.addEventListener('input', () => {
     const v = parseFloat(els.pctIn.value.replace(',', '.'));
@@ -1316,12 +1308,8 @@ function draw() {
     const want = String(Number.isFinite(+m.lagTicks) ? Math.max(0, Math.floor(+m.lagTicks)) : 2);
     if (els.lagIn.value !== want) els.lagIn.value = want;
   }
-  if (root.activeElement !== els.lagTtlIn) {
-    const want = +m.lagTtl > 0 ? String(Math.floor(+m.lagTtl)) : '';
-    if (els.lagTtlIn.value !== want) els.lagTtlIn.value = want;
-  }
   els.lagMktIn.checked = !!m.lagMkt;
-  els.lagMktIn.disabled = !(+m.lagTtl > 0); // the fallback needs the seconds
+  // v0.20.83 (Gerry: seconds removed): → MARKET = close at market at once if Vest drops the post-only LIMIT
   for (const k of ['tp', 'sl', 'be']) els.card2.querySelector(`[data-a="${k}"]`).disabled = busy || !(pos || (k !== 'be' && m.gdFar && m.gdFar[k]));
   const beB = els.card2.querySelector('[data-a="be"]'),
     beT = m.bePlus ? 'BE+' : 'BE';
@@ -1489,10 +1477,6 @@ function draw() {
     const want = String(Number.isFinite(+m.mkTicks) ? Math.max(0, Math.floor(+m.mkTicks)) : 1);
     if (els.mkIn.value !== want) els.mkIn.value = want;
   }
-  if (root.activeElement !== els.mkTtlIn) {
-    const want = +m.mkTtl > 0 ? String(Math.floor(+m.mkTtl)) : '';
-    if (els.mkTtlIn.value !== want) els.mkTtlIn.value = want;
-  }
   {
     // Vest's maker fee for this market (from its market rules), next to the word MAKER
     const f = m.market && m.market.makerFee;
@@ -1530,7 +1514,7 @@ function draw() {
     const b = els.card2.querySelector(`[data-a="mk${s}"]`);
     b.disabled = busy || omOn || !(sz.qty > 0) || !!(pos && pos.side !== s);
   }
-  els.mkIn.disabled = els.mkTtlIn.disabled = omOn;
+  els.mkIn.disabled = omOn;
   const pend = m.pendings || [];
   const nLm = pend.filter((x) => !x.local).length,
     nSt = pend.filter((x) => x.local).length;

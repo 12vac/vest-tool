@@ -890,10 +890,10 @@ button[disabled] { opacity: .45; cursor: default; }
 .root.root.col.col .cmd .card2 > .mkbox { position: static; grid-row: 6; grid-column: 1 / 18; align-self: center; font-size: 10px; gap: 3px; white-space: nowrap; overflow: hidden; }
 /* v0.20.77 (Gerry: "dai più spazio a tutte le caselle, almeno le migliaia nei tick"): same label width and field widths in
    the MAKER and LAG rows, so the tick / s fields line up one under the other */
-.root.root.col.col .cmd .card2 > .mkbox > span:first-child, .root.col .cmdx > .lagbox > span:first-child { flex: 0 0 48px; overflow: hidden; }
+/* v0.20.83 (Gerry): seconds removed, labels wider (MAKER 0% in full), tick fields further right */
+.root.root.col.col .cmd .card2 > .mkbox > span:first-child, .root.col .cmdx > .lagbox > span:first-child { flex: 0 0 74px; white-space: nowrap; overflow: hidden; }
 .root.root.col.col .cmd .card2 > .mkbox input, .root.col .cmdx > .lagbox input[inputmode] { flex: 0 0 auto; height: 22px; font-size: 12px; }
 .root.root.col.col .cmd .card2 > .mkbox input[data-el="mkIn"], .root.col .cmdx > .lagbox input[data-el="lagIn"] { width: 46px; }
-.root.root.col.col .cmd .card2 > .mkbox input[data-el="mkTtlIn"], .root.col .cmdx > .lagbox input[data-el="lagTtlIn"] { width: 34px; }
 .root.root.col.col .cmd .card2 > button:is(.mkl, .mks) { position: static; grid-row: 6; grid-column: 20 / 37; width: calc(50% - 4px) !important; height: 24px !important; font-size: 11px; }
 .root.root.col.col .cmd .card2 > button.mkl { justify-self: start; } .root.root.col.col .cmd .card2 > button.mks { justify-self: end; }
 .root.root.col.col .cmd .card2::before { grid-row: 4 / 7; }

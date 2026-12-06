@@ -323,9 +323,7 @@ on that market are closed. Real money on every account. It switches off at every
       pct: +ui.sizePct || 0,
       mkTicks: ui.mkTicks,
       lagTicks: ui.lagTicks,
-      lagTtl: ui.lagTtl,
       lagMkt: !!ui.lagMkt,
-      mkTtl: ui.mkTtl,
       pendings,
       phLegs: (((st && st.placeholders) || []).find((p) => p.symbol === symbol) || {}).triggers || null, // legs Vest keeps on the pending LIMIT
       ordersOn: orders.enabled(),
@@ -888,12 +886,13 @@ ${u.brOn && en && !pos ? 'Bracket ON: its SL / TP go on the first LIMIT, then th
     closePct: () => Promise.resolve().then(() => entry.closePct({ accountId: S.selected, symbol: chartMarket(), pct: +panel.ui().closePct || 0 })),
     setClosePct: (v) => panel.setUi('closePct', v),
     // X on the position label: 100% at market, pending orders left in place
-    // CLOSE LAG (v0.20.76): post-only reduce LIMIT `lagTicks` from the price; after lagTtl s cancel, then market if lagMkt
+    // CLOSE LAG (v0.20.76): post-only reduce LIMIT `lagTicks` from the price; v0.20.83 no seconds (Gerry): stays until filled or
+    // cancelled; lagMkt = market at once if Vest drops it
     closeLag: () =>
       Promise.resolve().then(() => {
         const ui = panel.ui();
         if (!orders.enabled()) throw new Error('Orders are off: switch ORDERS on (Trade commands)');
-        return entry.closeLag({ accountId: S.selected, symbol: chartMarket(), ticks: Math.max(0, Math.floor(+ui.lagTicks)), ttl: Math.max(0, +ui.lagTtl || 0), market: !!ui.lagMkt, last: require('./chart/bars').lastPrice() });
+        return entry.closeLag({ accountId: S.selected, symbol: chartMarket(), ticks: Math.max(0, Math.floor(+ui.lagTicks)), ttl: 0, market: !!ui.lagMkt, last: require('./chart/bars').lastPrice() });
       }),
     closeAll: () => Promise.resolve().then(() => entry.reduceAll({ accountId: S.selected, symbol: chartMarket() })), // reduce, not /close: the LIMIT orders stay
     breakeven: () =>
@@ -997,7 +996,7 @@ ${u.brOn && en && !pos ? 'Bracket ON: its SL / TP go on the first LIMIT, then th
       Promise.resolve().then(() => {
         const ui = panel.ui();
         if (!orders.enabled()) throw new Error('Orders are off: switch ORDERS on (Trade commands)');
-        return entry.makerEntry({ accountId: S.selected, symbol: chartMarket(), side, pct: +ui.sizePct || 0, cap: +ui.capPct || 0, ticks: Math.max(0, Math.floor(+ui.mkTicks)), ttl: Math.max(0, +ui.mkTtl || 0), last: require('./chart/bars').lastPrice() });
+        return entry.makerEntry({ accountId: S.selected, symbol: chartMarket(), side, pct: +ui.sizePct || 0, cap: +ui.capPct || 0, ticks: Math.max(0, Math.floor(+ui.mkTicks)), ttl: 0, last: require('./chart/bars').lastPrice() });
       }),
     market: (side) => Promise.resolve().then(() => entry.marketOpen({ accountId: S.selected, symbol: chartMarket(), side, pct: +panel.ui().sizePct || 0, cap: +panel.ui().capPct || 0 })),
     // cancel limits / cancel local stops / cancel both. Cancellations only: allowed with Orders OFF

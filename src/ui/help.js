@@ -129,11 +129,11 @@ const HELP = {
       last price (BUY: the lower, SELL: the higher), because the mark can sit several ticks away from the trades. If the price has
       already reached it, Vest refuses or drops it instead of filling it as taker: "... dropped by Vest" in the header 2 s later,
       nothing filled, never retried at market. On fast markets (BTC: tick 0.1) use more ticks. It may not fill at all if the price runs away.
-      <i>s</i> = seconds after which what is still pending is cancelled (empty = it stays). Entries only: never against an open position.
+      It stays until it fills or you cancel it (✕ LIMIT). Entries only: never against an open position.
       <b>CLOSE LAG</b> (row under CLOSE): closes the whole position with a post-only reduce LIMIT <i>LAG</i> ticks on the favourable side
-      (long: SELL above the price, short: BUY below), maker fee. After <i>s</i> seconds what is still pending is cancelled and, with
-      <b>→ MARKET</b> ticked, the rest of the position is closed at market like CLOSE. If Vest drops the LIMIT at once (price already
-      there), this happens 2 s after sending, without waiting for <i>s</i>. Without →MKT the position may stay open. CLOSE, PARTIAL CLOSE and FLAT are always at market.
+      (long: SELL above the price, short: BUY below), maker fee. It stays until it fills or you cancel it. If Vest drops the LIMIT
+      (price already there: checked 2 s after sending) and <b>→ MARKET</b> is ticked, the position is closed at market like CLOSE;
+      without → MARKET the position stays open. CLOSE, PARTIAL CLOSE and FLAT are always at market.
       <b>PARTIAL CLOSE</b> closes the % in its box, <b>CLOSE</b> closes everything; both leave the pending orders in place.
       <b>FLAT</b> cancels the local stops and every pending order on this market, then closes the position (works with ORDERS off).
       The word next to the title says how orders are sized: <b>MANUAL</b> (the % size), <b>RISK PLAN</b> or <b>RISK ACTIVE</b> (Risk &amp; targets ON).

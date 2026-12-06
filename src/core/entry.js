@@ -324,7 +324,8 @@ async function moveLimit({ accountId, symbol, order, price }) {
     const t0 = Date.now();
     const res = await orders.send(accountId, nu, `LIMIT ${w} ${order.qty} ${what}${br}`, pos ? pos.id : null);
     // Vest may accept it and reject it a few ms later (command_events): checked before touching the old one
-    return feed.waitReject(accountId, t0, res && (res.orderId || res.order_id), 1500);
+    // v0.20.82 (Gerry: "c'è un lag"): on Vest the reject came 2-20 ms after the ✓, so 400 ms instead of 1.5 s
+    return feed.waitReject(accountId, t0, res && (res.orderId || res.order_id), 400);
   };
   const cancelOld = () => cancelOrder({ accountId, orderId: order.id, label: `LIMIT ${w} @ ${order.price} (moved to ${price})` });
   // 1) new first, old cancelled after: the LIMIT is never missing
