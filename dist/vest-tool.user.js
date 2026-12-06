@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VestTool
 // @namespace    vest-tool
-// @version      0.20.80
+// @version      0.20.81
 // @description  Account status and P&L in dollars, trade overlay on the chart (BE, draggable SL/TP, FLAT) for Vest Markets. Unofficial: not made, endorsed or supported by Vest Markets.
 // @match        https://next.vestmarkets.com/*
 // @run-at       document-start
@@ -11747,15 +11747,12 @@ const HELP = {
       FLATTEN ALL, Account limits) it compares the order with the <b>resting orders of your other accounts</b> on the same market.
       A LIMIT is a risk when it would cross one of them (buy at or above a resting sell, sell at or below a resting buy);
       a <b>market</b> order is a risk with ANY opposite resting order, at any price.</li>
-      <li><b>Red strip = blocked</b>, nothing was sent. An entry: cancel the order named in the strip, then send again. An exit (FLAT, CLOSE,
-      PARTIAL CLOSE...): since v0.20.73 no button and no strip: a reduce goes out as LIMIT IOC beyond those orders (nothing cancelled);
-      when that is not possible, the orders in the way are cancelled by the tool and the exit goes (said in the log).</li>
-      <li><b>Automatic exits</b> (Account limits FLAT, Safe runner, the copies following the master): nobody is there to click, so the tool
-      cancels the orders in the way by itself, says which in a <b>yellow</b> strip and in the log, then sends the exit. If a cancel fails,
-      the exit is not sent (red strip).</li>
-      <li><b>Copier ON: the master commands.</b> An exit of the master cancels the copies' orders in the way by itself (yellow strip),
-      also when you send it by hand. The master's orders are never touched: if a copy following the master could trade against
-      a resting order of the master, that copy is NOT closed (red strip and log name it): close it by hand when that order is gone.</li>
+      <li><b>Red strip = blocked</b>, nothing was sent: only <b>entries</b> are blocked. Cancel the order named in the strip, then send again.</li>
+      <li><b>Exits are never blocked</b> by it (FLAT, CLOSE, PARTIAL CLOSE, CLOSE LAG, Account limits, Safe runner, the copies following
+      the master), whoever sends them. A reduce goes out as LIMIT IOC one tick beyond the orders in the way (nothing cancelled).
+      When that is not possible (an order in the way at or through the market, a close), the orders in the way are cancelled first,
+      whoever owns them (the copier's master included), then the exit goes. No button and no strip: only a line in the log.
+      Only a cancel that fails stops the exit (red strip).</li>
       <li>If the orders of an account are not read yet or are older than 90 s, entries are blocked (wait, or <i>Reload all data</i>);
       exits go out with a <b>yellow</b> warning.</li>
       <li>SL / TP: the tool sends them as market orders when triggered, so they never rest on the book. Placing one while an opposite
@@ -12981,5 +12978,5 @@ module.exports = {
     });
     return module.exports;
   };
-  __load("main.js").start("0.20.80");
+  __load("main.js").start("0.20.81");
 })();

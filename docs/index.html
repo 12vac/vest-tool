@@ -185,19 +185,21 @@
     <div class="f"><div class="ic" style="background:#10291f;color:#3ecf8e">$</div><h3>Accounts in dollars</h3>
       <p>Equity, balance, today's P&amp;L from the start of the Vest day, open and total P&amp;L, and the dollars left before each drawdown limit, for every account.</p></div>
     <div class="f"><div class="ic" style="background:#13264a;color:#9fc2ff">↕</div><h3>Orders from the chart</h3>
-      <p>Drag SL, TP, limit and stop orders to the price you want. Breakeven, BE+, partial close, close and flat with one click. Risk &amp; targets sizes the order from your dollar risk, with up to four take profits.</p></div>
+      <p>Drag SL, TP, limit and stop orders to the price you want. Breakeven, BE+, partial close, close and flat with one click. Risk &amp; targets sizes the order from your dollar risk, with up to four take profits.
+        Maker entries and CLOSE LAG use post-only limits a few ticks away, with a fallback to market.</p></div>
     <div class="f"><div class="ic" style="background:#2e1517;color:#ff6b61">!</div><h3>Fail price</h3>
       <p>Lines at the price where the account would reach its drawdown limit, and where 25%, 50% and 75% of the room is gone, counting your pending entries.</p></div>
     <div class="f"><div class="ic" style="background:#2f2610;color:#e8b84a">≋</div><h3>Trailing stop and auto BE</h3>
       <p>Moves Vest's real stop behind the price, in points or dollars, with a start level and a minimum step.</p></div>
     <div class="f"><div class="ic" style="background:#251a36;color:#c58cff">⇉</div><h3>Copier</h3>
-      <p>Mirrors one account's orders onto your other accounts, 1:1, scaled to their equity or to their drawdown left, including orders placed with Vest's own ticket.</p></div>
+      <p>Mirrors one account's orders onto your other accounts, 1:1, scaled to their equity or to their drawdown left, including orders placed with Vest's own ticket. Per-copy multiplier and max loss %; size, entry and P&amp;L of every account in one table.</p></div>
     <div class="f"><div class="ic" style="background:#2a1a0e;color:#f97316">⊞</div><h3>Bracket, grid and OCO</h3>
       <p>Fixed SL / TP on every new entry, kept at the same distance from the average while you add. Ladders of entry limits,
         targets and stops (experimental). One-cancels-the-other on pending entries.</p></div>
     <div class="f"><div class="ic" style="background:#102a30;color:#5ad1e6">◷</div><h3>Chart extras</h3>
       <p>Countdown to the candle close on Vest's clock, last swing high and low with the range in points, average entry if
-        your limits fill, and the size each SL / TP closes on its label.</p></div>
+        your limits fill, and the size each SL / TP closes on its label. Virtual trades: past entries you place by hand to see
+        what they would make now (local only, nothing is sent).</p></div>
   </div>
 </div></section>
 
@@ -213,6 +215,8 @@
     <li><b>Size cap.</b> No entry order can exceed the % of the maximum size you set.</li>
     <li><b>Open source.</b> One readable file, no dependencies: read it or build it yourself.</li>
     <li><b>FLATTEN ALL.</b> One button closes every position on every account, even with orders off.</li>
+    <li><b>Self-matching guard.</b> An entry that could trade against a resting order of your other accounts is refused; an
+      exit goes out as a limit beyond those orders, or after cancelling them.</li>
   </ul>
 </div></section>
 
