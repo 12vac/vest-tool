@@ -464,6 +464,10 @@ async function mirror({ accountId, order, before, via, res: mRes }) {
       const b0 = plan.order && plan.order.body;
       const fp = onSym((S.state[f] || {}).positions, symbol);
       if (res[i].status !== 'fulfilled' || !b0 || !plan.positionId) return;
+      // v0.20.84 (Gerry's CLOSE LAG with copier ON, 2026-12-07): a PENDING reduce (post-only LIMIT, CLOSE LAG) does not change the
+      // size until it fills, so the check sent the "rest" at market 2.5 s later and Vest refused it ("reduce-only order exceeds
+      // the current position size": the resting reduce already covers the position). Pending reduces are not checked.
+      if (plan.pending) return;
       const before = fq;
       if (!(before > 0)) return;
       const expected = Math.max(0, +(before - +b0.quantity).toFixed(8));
